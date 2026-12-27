@@ -14,6 +14,13 @@
 import { DecryptionKey, EncodedDeck, generateShamirRivestAdleman } from 'mental-poker-toolkit';
 
 /** @typedef {import('mental-poker-toolkit').ShamirRivestAdleman} Lock */
+/** @typedef {string} Hex */
+
+/** @param {bigint} number */
+export const hex = (number) => number.toString(16);
+
+/** @param {Hex} text One of ours: others' go through readNumber(). */
+export const fromHex = (text) => BigInt(`0x${text}`);
 
 /** The 2048-bit prime of RFC 3526, group 14. */
 export const P = BigInt(
@@ -81,7 +88,7 @@ export function shuffled(cards) {
  * @param {number} count
  * @returns {Promise<bigint[]>} The number of each card, the same for everyone.
  */
-export const cardNumbers = (count) =>
+const cardNumbers = (count) =>
   Promise.all(
     Array.from({ length: count }, async (_, card) => {
       let number = 0n;
@@ -93,6 +100,19 @@ export const cardNumbers = (count) =>
     }),
   );
 
+/** @type {Map<number, Promise<bigint[]>>} */
+const known = new Map();
+
+/**
+ * @param {number} count
+ * @returns {Promise<bigint[]>} The same as cardNumbers, worked out only once.
+ */
+export function numbersOf(count) {
+  const numbers = known.get(count) ?? cardNumbers(count);
+  known.set(count, numbers);
+  return numbers;
+}
+
 /**
  * Reads a number that came from someone else.
  * @param {unknown} text In hexadecimal.
@@ -101,7 +121,7 @@ export const cardNumbers = (count) =>
  */
 export function readNumber(text, max) {
   if (typeof text !== 'string' || text.length > 512 || !/^[0-9a-f]+$/.test(text)) throw new Error('not a number');
-  const number = BigInt(`0x${text}`);
+  const number = fromHex(text);
   if (number < 2n || number > max) throw new Error('number out of range');
   return number;
 }

@@ -139,8 +139,8 @@ test('breaks, for all, with whatever is not allowed', async () => {
   const saved = start.map(copy);
   /** What Bob sends to Ana. */
   const wrong = {
-    'a deck out of turn': { step: 3, deck: saved[1].deck },
-    'the last deck, again': { step: 6, deck: saved[1].deck },
+    'a deck out of turn': { step: 3, deck: saved[1].shuffle.deck },
+    'the last deck, again': { step: 6, deck: saved[1].shuffle.deck },
     'a key that opens nothing': { place: 0, keys: [[1, 'abc'], [2, 'def']] },
     "a key of Ana's": { place: 0, keys: [[0, 'abc']] },
     'a key of nobody': { place: 0, keys: [[7, 'abc']] },
@@ -150,8 +150,8 @@ test('breaks, for all, with whatever is not allowed', async () => {
   };
   await Promise.all(Object.entries(wrong).map(async ([name, message]) => {
     const decks = saved.map((each) => SecretDeck.fromJSON(copy(each)));
-    const { have } = saved[1].peers[0];
-    const ana = saved[0].peers[1];
+    const { have } = saved[1].mail[0];
+    const ana = saved[0].mail[1];
     decks[0].receive(1, { id: 'deck', have, from: ana.have, messages: [message], broken: null });
     await talk(decks);
     assert.ok(decks.every((deck) => deck.broken !== null), name);
