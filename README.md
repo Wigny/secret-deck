@@ -1,0 +1,72 @@
+# secret-deck
+
+Shuffles and deals cards between browsers, with no server and nobody to trust: no
+player, not even one who changes the code of the page, can see a card that the others
+do not let them see, or choose the order of the deck.
+
+It is for any card game: cards are numbers, and the game decides who may see which. It
+uses [mental-poker-toolkit](https://github.com/predatorray/mental-poker-toolkit) for the
+encryption, and adds what a game between several devices needs: safe settings, turns to
+shuffle, handing over keys, checking what the others send, saving, and catching up
+after a reload.
+
+## Use
+
+Every player has a `SecretDeck` of the same `id`, and sends the others what it has for them.
+
+```js
+import { SecretDeck } from 'secret-deck';
+
+const deck = new SecretDeck({ id, cards: 40, players: 4, me: 2, onChange });
+
+function onChange() {
+  localStorage.setItem(id, JSON.stringify(deck)); // always before sending
+  for (const player of deck.waiting) send(player, JSON.stringify(deck.outgoing(player)));
+}
+
+// From the network, which must tell who sent it:
+deck.receive(player, JSON.parse(text));
+```
+
+They start to shuffle at once. Then:
+
+| | |
+|---|---|
+| `deck.ready` | Whether all have shuffled. |
+| `deck.reveal(place, to)` | Lets a player, several, or `'all'` see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
+| `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
+| `deck.broken` | Why nobody can go on, or `null`. |
+| `deck.waiting` | Who to send something. Look again when someone reconnects. |
+| `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. |
+
+So, to deal a card to a player, all the others `reveal` it to them; to play it, they
+`reveal` it to all. Each decides on their own what to reveal, from the rules of the game,
+and never because someone asks.
+
+## What the game must do
+
+- Check that a card shown is one that the player had, and that they may play it.
+- **Have every card revealed to all when the game ends.** Who puts a card twice in the
+  deck, to learn where it is, leaves another out: it is found out once both are seen.
+- Use an `id` only once, and never send what is saved, which has the player's secrets.
+
+## What it cannot do
+
+- Go on without a player: their keys go with them.
+- Keep players from telling each other their cards.
+- Say who cheated: only that the deck is broken.
+
+Nobody has audited it. Do not play for money with it.
+
+## How long it takes
+
+With 40 cards, in Chromium on a desktop, 2.8 s to shuffle for 4 players, and 13 s with the
+processor slowed down 4 times, plus the network. It works on one card at a time, for the
+page to go on meanwhile; animate with CSS transforms, which stay smooth even then.
+
+## Develop
+
+```sh
+npm install
+npm test    # checks types, and tests
+```

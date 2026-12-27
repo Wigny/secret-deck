@@ -1,0 +1,16 @@
+{
+  // Only checks types, written as JSDoc: there is nothing to build.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["esnext", "dom"],
+    "types": ["node"]
+  },
+  "include": ["src"]
+}
