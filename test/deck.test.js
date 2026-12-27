@@ -104,6 +104,17 @@ test('lets the page go on while it works', async () => {
   assert.ok(longest < deck / 2, `froze for ${longest} ms`);
 });
 
+test('announces in order, each player apart, and after a reload', async () => {
+  let decks = table(3, 2);
+  decks[0].announce({ first: true });
+  await talk(decks);
+  decks = decks.map((deck) => SecretDeck.fromJSON(copy(deck)));
+  decks[0].announce('second');
+  decks[2].announce(3);
+  await talk(decks);
+  for (const deck of decks) assert.deepEqual([0, 1, 2].map((player) => deck.saidBy(player)), [[{ first: true }, 'second'], [], [3]]);
+});
+
 test('ignores other decks and unknown players', async () => {
   const [ana] = table(2);
   await ana.idle();

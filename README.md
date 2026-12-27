@@ -35,7 +35,8 @@ They start to shuffle at once. Then:
 | `deck.ready` | Whether all have shuffled. |
 | `deck.reveal(place, to)` | Lets a player, several, or `'all'` see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
 | `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
-| `deck.broken` | Why nobody can go on, or `null`. |
+| `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
+| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so. |
 | `deck.waiting` | Who to send something. Look again when someone reconnects. |
 | `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. |
 

@@ -17,8 +17,9 @@ import { MAX_CARD, P, cardNumbers, lock, makeLock, openWith, readNumber, shuffle
 /** @typedef {string} Hex */
 
 /**
- * The deck for a step of the shuffle, or the keys to a place, each with whose it is.
- * @typedef {{ step: number, deck: Hex[] } | { place: Place, keys: [Player, Hex][] }} Message
+ * The deck for a step of the shuffle; the keys to a place, each with whose it is; or
+ * something of the game.
+ * @typedef {{ step: number, deck: Hex[] } | { place: Place, keys: [Player, Hex][] } | { said: any }} Message
  */
 
 /**
@@ -65,6 +66,7 @@ import { MAX_CARD, P, cardNumbers, lock, makeLock, openWith, readNumber, shuffle
  * @property {Record<Place, Record<Player, Hex>>} keys
  * @property {Record<Place, Record<Player, Player[]>>} given Whose keys to a place each player had from us.
  * @property {Record<Place, number>} seen
+ * @property {any[][]} said What each player announced.
  * @property {Peer[]} peers
  * @property {string | null} broken
  */
@@ -93,6 +95,9 @@ const numbersOf = (count) => {
   return known;
 };
 
+/** Why a deck is broken when another player says so, and we did not find out ourselves. */
+export const TOLD = 'another player found the deck broken';
+
 export class SecretDeck {
   /** @type {Saved} */
   #state;
@@ -108,6 +113,7 @@ export class SecretDeck {
     this.#onChange = onChange;
     this.#state = {
       ...{ id, cards, players, me, locks: null, next: me, input: null, deck: null, keys: {}, given: {}, seen: {}, broken: null },
+      said: Array.from({ length: players }, () => []),
       peers: Array.from({ length: players }, () => ({ from: 0, messages: [], have: 0, owed: false, told: false })),
     };
     this.#work();
@@ -182,6 +188,27 @@ export class SecretDeck {
     if (changed) this.#onChange();
   }
 
+  /**
+   * Tells all the others something of the game, such as a move. It can be done at any
+   * time, and reaches them after all that we did before. The library does not look at it.
+   * @param {any} data To be sent as JSON.
+   */
+  announce(data) {
+    const { said, me, peers, broken } = this.#state;
+    if (broken !== null) throw new Error('the deck is broken');
+    said[me].push(data);
+    for (const player of peers.keys()) if (player !== me) this.#say(player, { said: data });
+    this.#onChange();
+  }
+
+  /**
+   * @param {Player} player
+   * @returns {readonly any[]} All that they announced, in order. Do not trust it if it is not ours.
+   */
+  saidBy(player) {
+    return this.#state.said[player];
+  }
+
   /** @returns {Player[]} Who does not have all that is for them, as far as we know. Send them their outgoing(). */
   get waiting() {
     const { peers, me, broken } = this.#state;
@@ -217,7 +244,7 @@ export class SecretDeck {
     }
     if (broken !== null) return;
     try {
-      if (data.broken) throw new Error('another player found the deck broken');
+      if (data.broken) throw new Error(TOLD);
       const { have, from, messages } = data;
       if (!(from <= peer.have) || !(have >= peer.from && have <= peer.from + peer.messages.length)) throw new Error('what was sent is lost');
       peer.messages = peer.messages.slice(have - peer.from);
@@ -269,6 +296,10 @@ export class SecretDeck {
       if (new Set(read).size !== cards) throw new Error('a card is twice in the deck');
       if (last) state.deck = read;
       else state.input = read;
+      return;
+    }
+    if ('said' in message) {
+      state.said[player].push(message.said);
       return;
     }
     const { place } = message;
