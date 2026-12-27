@@ -17,7 +17,7 @@ Every player has a `SecretDeck` of the same `id`, and sends the others what it h
 ```js
 import { SecretDeck } from 'secret-deck';
 
-const deck = new SecretDeck({ id, cards: 40, players: 4, me: 2, onChange });
+const deck = new SecretDeck(id, cards, players, me, onChange);
 
 function onChange() {
   localStorage.setItem(id, JSON.stringify(deck)); // always before sending

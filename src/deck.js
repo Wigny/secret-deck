@@ -44,15 +44,6 @@ import { MAX_CARD, P, cardNumbers, lock, makeLock, openWith, readNumber, shuffle
  */
 
 /**
- * @typedef {object} Options
- * @property {string} id The same for all the players, and never used for another deck.
- * @property {number} cards How many.
- * @property {number} players How many, at least two.
- * @property {Player} me
- * @property {() => void} [onChange] Called when there is something new to show, save or send.
- */
-
-/**
  * All that a SecretDeck is, with its secrets: only for the player's own device.
  * @typedef {object} Saved
  * @property {string} id
@@ -107,8 +98,14 @@ export class SecretDeck {
   #working = null;
   #onChange;
 
-  /** @param {Options} options */
-  constructor({ id, cards, players, me, onChange = () => {} }) {
+  /**
+   * @param {string} id The same for all the players, and never used for another deck.
+   * @param {number} cards How many. They are numbered from 0.
+   * @param {number} players How many, at least two. They are numbered from 0.
+   * @param {Player} me Which one of them we are.
+   * @param {() => void} [onChange] Called when there is something new to show, save or send.
+   */
+  constructor(id, cards, players, me, onChange = () => {}) {
     if (!(players >= 2 && cards >= 2 && me >= 0 && me < players)) throw new Error('not a possible deck');
     this.#onChange = onChange;
     this.#state = {
@@ -125,7 +122,7 @@ export class SecretDeck {
    * @param {() => void} [onChange]
    */
   static fromJSON(saved, onChange) {
-    const deck = new SecretDeck({ ...saved, onChange });
+    const deck = new SecretDeck(saved.id, saved.cards, saved.players, saved.me, onChange);
     deck.#state = structuredClone(saved);
     return deck;
   }

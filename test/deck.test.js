@@ -18,7 +18,7 @@ const talk = async (decks, alter = (message) => message) => {
   }
 };
 
-const table = (players, cards = CARDS, id = 'deck') => Array.from({ length: players }, (_, me) => new SecretDeck({ id, cards, players, me }));
+const table = (players, cards = CARDS, id = 'deck') => Array.from({ length: players }, (_, me) => new SecretDeck(id, cards, players, me));
 
 const places = (cards = CARDS) => [...Array(cards).keys()];
 const seenBy = (deck) => places().map((place) => deck.cardAt(place));
@@ -118,6 +118,11 @@ test('announces in order, each player apart, and after a reload', async () => {
   for (const deck of decks) assert.deepEqual([0, 1, 2].map((player) => deck.saidBy(player)), [[{ first: true }, 'second'], [], [3]]);
 });
 
+test('refuses players that cannot be, as when me and players are swapped', () => {
+  assert.throws(() => new SecretDeck('deck', CARDS, 2, 4), /not a possible deck/);
+  assert.throws(() => new SecretDeck('deck', CARDS, 2, 2), /not a possible deck/);
+});
+
 test('ignores other decks and unknown players', async () => {
   const [ana] = table(2);
   await ana.idle();
@@ -157,7 +162,7 @@ test('breaks, for all, with whatever is not allowed', async () => {
 test('breaks if a player lost what they had', async () => {
   const decks = table(2);
   await talk(decks);
-  decks[1] = new SecretDeck({ id: 'deck', cards: CARDS, players: 2, me: 1 });
+  decks[1] = new SecretDeck('deck', CARDS, 2, 1);
   decks[0].reveal(0, 1);
   await talk(decks);
   assert.ok(decks.every((deck) => deck.broken !== null));
@@ -168,7 +173,7 @@ test('takes only whole decks of different cards', async () => {
   await ana.idle();
   const { deck } = copy(ana.outgoing(1)).messages[0];
   for (const bad of [null, [], deck.slice(1), [deck[1], ...deck.slice(1)], [`0${deck[1]}`, ...deck.slice(1)], ['0', ...deck.slice(1)], ['1', ...deck.slice(1)], [hex(MAX_CARD + 1n), ...deck.slice(1)], [5, ...deck.slice(1)]]) {
-    const bob = new SecretDeck({ id: 'deck', cards: CARDS, players: 2, me: 1 });
+    const bob = new SecretDeck('deck', CARDS, 2, 1);
     bob.receive(0, { id: 'deck', have: 0, from: 0, messages: [{ step: 1, deck: bad }], broken: null });
     assert.notEqual(bob.broken, null, JSON.stringify(bad)?.slice(0, 40));
   }
