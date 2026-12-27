@@ -139,9 +139,9 @@ export class SecretDeck {
     return this.#state.id;
   }
 
-  /** Whether all have shuffled, so that cards can be revealed. */
+  /** Whether all have shuffled, so that cards can be revealed. After a reload, it takes a moment. */
   get ready() {
-    return this.#state.deck !== null;
+    return this.#state.deck !== null && this.#locks !== null;
   }
 
   /** @returns {string | null} Why nobody can go on, if so: someone cheated, or lost what they had. */

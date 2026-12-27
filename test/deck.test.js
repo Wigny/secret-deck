@@ -85,8 +85,11 @@ test('goes on after all reload at any moment, and after messages are lost', asyn
   await talk(decks);
   assert.notEqual(decks[0].cardAt(3), null);
   reload();
+  assert.equal(decks[0].ready, false);
   const [card, ...others] = decks.map((deck) => deck.cardAt(3));
-  assert.deepEqual(others, [card, card]);
+  assert.deepEqual(others, [card, card], 'what was seen is there at once');
+  await talk(decks);
+  assert.ok(decks[0].ready);
   assert.deepEqual(decks.map((deck) => deck.broken), [null, null, null]);
 });
 
