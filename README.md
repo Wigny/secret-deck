@@ -1,5 +1,8 @@
 # secret-deck
 
+> [!IMPORTANT]
+> This library was completely planned and written by [Claude](https://claude.com/claude-code), an AI.
+
 Shuffles and deals cards between browsers, with no server and nobody to trust: no
 player, not even one who changes the code of the page, can see a card that the others
 do not let them see, or choose the order of the deck.
