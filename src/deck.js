@@ -25,20 +25,31 @@ import { Shuffle } from './shuffle.js';
 /** @typedef {{ id: string } & import('./mailbox.js').Letter<Message>} Outgoing What to send to another player, as JSON. */
 
 /**
- * With our secrets: only for the player's own device.
- * @typedef {object} Saved
- * @property {string} id
- * @property {number} cards
- * @property {number} players
- * @property {Player} me
- * @property {import('./shuffle.js').SavedShuffle} shuffle
+ * How far a deck has got.
+ * @typedef {object} Progress
+ * @property {import('./shuffle.js').SavedShuffle} [shuffle]
  * @property {Record<Place, Record<Player, Hex>>} keys
  * @property {Record<Place, Record<Player, Player[]>>} given
  * @property {Record<Place, number>} seen
  * @property {any[][]} said
- * @property {import('./mailbox.js').SavedMailbox<Message>[]} mail
+ * @property {(import('./mailbox.js').SavedMailbox<Message> | undefined)[]} mail
  * @property {string | null} broken
  */
+
+/** @typedef {{ id: string, cards: number, players: number, me: Player } & Progress} Saved With our secrets: only for the player's own device. */
+
+/**
+ * @param {number} players
+ * @returns {Progress} Of a new deck.
+ */
+const none = (players) => ({
+  keys: {},
+  given: {},
+  seen: {},
+  said: Array.from({ length: players }, () => []),
+  mail: Array(players).fill(undefined),
+  broken: null,
+});
 
 /** Why a deck is broken when another player says so, and we did not find out ourselves. */
 export const TOLD = 'another player found the deck broken';
@@ -53,15 +64,15 @@ export class SecretDeck {
   /** @type {Mailbox<Message>[]} By player. Ours stays empty. */
   #mail;
   /** @type {Record<Place, Record<Player, Hex>>} The keys that we have, by whose they are. */
-  #keys = {};
+  #keys;
   /** @type {Record<Place, Record<Player, Player[]>>} Whose keys to a place each player had from us. */
-  #given = {};
+  #given;
   /** @type {Record<Place, number>} The cards that we can see. */
-  #seen = {};
+  #seen;
   /** @type {any[][]} What each player announced. */
   #said;
   /** @type {string | null} */
-  #broken = null;
+  #broken;
   /** @type {Promise<void> | null} */
   #working = null;
 
@@ -71,17 +82,22 @@ export class SecretDeck {
    * @param {number} players How many, at least two. They are numbered from 0.
    * @param {Player} me Which one of them we are.
    * @param {() => void} [onChange] Called when there is something new to show, save or send.
+   * @param {Progress} [progress] Only for fromJSON().
    */
-  constructor(id, cards, players, me, onChange = () => {}) {
+  constructor(id, cards, players, me, onChange = () => {}, { shuffle, keys, given, seen, said, mail, broken } = none(players)) {
     if (!(players >= 2 && cards >= 2 && me >= 0 && me < players)) throw new Error('not a possible deck');
     this.#id = id;
     this.#cards = cards;
     this.#players = players;
     this.#me = me;
     this.#onChange = onChange;
-    this.#shuffle = new Shuffle(cards, players, me);
-    this.#mail = Array.from({ length: players }, () => new Mailbox());
-    this.#said = Array.from({ length: players }, () => []);
+    this.#shuffle = new Shuffle(cards, players, me, shuffle);
+    this.#keys = keys;
+    this.#given = given;
+    this.#seen = seen;
+    this.#said = said;
+    this.#mail = mail.map((each) => new Mailbox(each));
+    this.#broken = broken;
     this.#work();
   }
 
@@ -90,16 +106,8 @@ export class SecretDeck {
    * @param {Saved} saved No longer to be used by who gives it.
    * @param {() => void} [onChange]
    */
-  static fromJSON({ id, cards, players, me, shuffle, keys, given, seen, said, mail, broken }, onChange) {
-    const deck = new SecretDeck(id, cards, players, me, onChange);
-    deck.#shuffle = new Shuffle(cards, players, me, shuffle);
-    deck.#keys = keys;
-    deck.#given = given;
-    deck.#seen = seen;
-    deck.#said = said;
-    deck.#mail = mail.map((each) => new Mailbox(each));
-    deck.#broken = broken;
-    return deck;
+  static fromJSON(saved, onChange) {
+    return new SecretDeck(saved.id, saved.cards, saved.players, saved.me, onChange, saved);
   }
 
   /** @returns {Saved} */
@@ -146,7 +154,7 @@ export class SecretDeck {
    * they then can too; if not, they also need the other players to reveal it.
    * Doing it again changes nothing.
    * @param {Place} place
-   * @param {Player | Player[] | 'all'} to
+   * @param {Player | 'all'} to
    */
   reveal(place, to) {
     const me = this.#me;
@@ -159,7 +167,7 @@ export class SecretDeck {
     const known = /** @type {[Player, Hex][]} */ (Object.entries(keys).map(([owner, key]) => [Number(owner), key]));
     const given = (this.#given[place] ??= {});
     let changed = false;
-    for (const player of to === 'all' ? this.#others : [to].flat()) {
+    for (const player of to === 'all' ? this.#others : [to]) {
       if (player === me) continue;
       const had = (given[player] ??= []);
       const news = known.filter(([owner]) => owner !== player && !had.includes(owner) && (owner === me || place in this.#seen));
@@ -198,7 +206,8 @@ export class SecretDeck {
   }
 
   /**
-   * What to send to a player. Save the deck before: what they have must not be lost here.
+   * What to send to a player, who then no longer counts as waiting for our answer: do
+   * send it. Save the deck before: what they have must not be lost here.
    * @param {Player} player
    * @returns {Outgoing}
    */
@@ -276,7 +285,7 @@ export class SecretDeck {
   /** Does all there is to do, a little at a time, for the page not to freeze. */
   #work() {
     this.#working ??= (async () => {
-      // For #working to be set, and a saved state to be in place.
+      // For #working to be set before anything is done.
       await null;
       try {
         for (let job; this.#broken === null && (job = this.#job()); ) {

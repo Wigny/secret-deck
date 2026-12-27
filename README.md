@@ -33,7 +33,7 @@ They start to shuffle at once. Then:
 | | |
 |---|---|
 | `deck.ready` | Whether all have shuffled. |
-| `deck.reveal(place, to)` | Lets a player, several, or `'all'` see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
+| `deck.reveal(place, to)` | Lets a player, or `'all'`, see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
 | `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
 | `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
 | `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so. |
@@ -55,6 +55,7 @@ and never because someone asks.
 
 - Go on without a player: their keys go with them.
 - Keep players from telling each other their cards.
+- Notice by itself that a player announces one thing to some and another to others.
 - Say who cheated: only that the deck is broken.
 
 Nobody has audited it. Do not play for money with it.
