@@ -19,42 +19,7 @@ after a reload.
 
 Every player has a `SecretDeck` of the same `id`, and sends the others what it has for them.
 
-```js
-import { SecretDeck } from 'secret-deck';
-
-const deck = new SecretDeck(id, cards, players, me, onChange);
-
-function onChange() {
-  localStorage.setItem(id, JSON.stringify(deck)); // always before sending
-  for (const player of deck.waiting) send(player, JSON.stringify(deck.outgoing(player)));
-}
-
-// From the network, which must tell who sent it. It may lose a message, or bring it late:
-deck.receive(player, JSON.parse(text));
-```
-
-They start to shuffle at once. Then:
-
-| | |
-|---|---|
-| `deck.ready` | Whether all have shuffled. |
-| `deck.reveal(place, to)` | Lets a player, or `'all'`, see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
-| `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
-| `deck.finish()` | Reveals every card to all, as far as it depends on us. Nothing can be announced after. |
-| `deck.verified` | Whether all have finished, every card has been seen, each once, and all were told the same. |
-| `deck.awaited` | Who has yet to finish, to reveal every card that we have not seen, or to tell their hash of what was announced. |
-| `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
-| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, `OTHER_VERSION` when a player has another version of this library, as all must then reload, `TOLD_APART` when players were told different things, and `SENT_APART` when they were sent different decks while shuffling. |
-| `deck.waiting` | Who to send something. Look again when someone reconnects. |
-| `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. It throws `OTHER_VERSION` for a deck that another version saved. |
-
-So, to deal a card to a player, all the others `reveal` it to them; to play it, they
-`reveal` it to all. Each decides on their own what to reveal, from the rules of the game,
-and never because someone asks.
-
-## Example
-
-A whole game for two: each gets a card, guesses whether it is higher or lower than the
+This is a whole game for two: each gets a card, guesses whether it is higher or lower than the
 other's, and then both show them. The players are two tabs of one browser, which talk over a
 [`BroadcastChannel`](https://developer.mozilla.org/docs/Web/API/BroadcastChannel), so there
 is no server to set up.
@@ -81,7 +46,7 @@ game, change the `1` of `game` in both.
   const saved = localStorage.getItem(key);
   const deck = saved ? SecretDeck.fromJSON(JSON.parse(saved), onChange) : new SecretDeck(id, 52, 2, me, onChange);
 
-  // 2. Connect it to the network.
+  // 2. Connect it to the network, which may lose a message, or bring it late.
   const channel = new BroadcastChannel(id);
   channel.onmessage = ({ data }) => {
     if (data.to === me) deck.receive(data.from, JSON.parse(data.text));
@@ -91,7 +56,7 @@ game, change the `1` of `game` in both.
   }
   setInterval(send, 1000); // again, for a tab that was closed or reloading
 
-  // 3. Whenever something changes: save, send, play and show, in this order.
+  // 3. Whenever something changes: save, always before sending, then send, play and show.
   function onChange() {
     localStorage.setItem(key, JSON.stringify(deck));
     send();
@@ -137,6 +102,27 @@ game, change the `1` of `game` in both.
 In a real game, only step 2 changes: send the same text over a WebSocket or WebRTC. There the
 network must tell who a message is from, while here the tabs just say it, and each
 player keeps their save on their own device, while here both tabs share one storage.
+
+### All that a deck has
+
+The players start to shuffle at once. Then:
+
+| | |
+|---|---|
+| `deck.ready` | Whether all have shuffled. |
+| `deck.reveal(place, to)` | Lets a player, or `'all'`, see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
+| `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
+| `deck.finish()` | Reveals every card to all, as far as it depends on us. Nothing can be announced after. |
+| `deck.verified` | Whether all have finished, every card has been seen, each once, and all were told the same. |
+| `deck.awaited` | Who has yet to finish, to reveal every card that we have not seen, or to tell their hash of what was announced. |
+| `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
+| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, `OTHER_VERSION` when a player has another version of this library, as all must then reload, `TOLD_APART` when players were told different things, and `SENT_APART` when they were sent different decks while shuffling. |
+| `deck.waiting` | Who to send something. Look again when someone reconnects. |
+| `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. It throws `OTHER_VERSION` for a deck that another version saved. |
+
+So, to deal a card to a player, all the others `reveal` it to them; to play it, they
+`reveal` it to all. Each decides on their own what to reveal, from the rules of the game,
+and never because someone asks.
 
 ## What the game must do
 
