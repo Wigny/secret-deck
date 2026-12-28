@@ -122,6 +122,25 @@ test('refuses players that cannot be, as when me and players are swapped', () =>
   for (const [cards, players, me] of [[8, 2, 0.5], [8.5, 2, 0], [8, 2.5, 0], ['8', 2, 0], [8, '2', 0]]) assert.throws(() => new SecretDeck('deck', cards, players, me), /not a possible deck/);
 });
 
+test('goes on after an error in onChange, which the page is told of', async () => {
+  const errors = [];
+  const listeners = process.listeners('unhandledRejection');
+  process.removeAllListeners('unhandledRejection');
+  process.on('unhandledRejection', (error) => errors.push(error.message));
+  const full = () => {
+    throw new Error('storage is full');
+  };
+  const ana = new SecretDeck('deck', CARDS, 2, 0, full);
+  await ana.idle();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  process.removeAllListeners('unhandledRejection');
+  for (const listener of listeners) process.on('unhandledRejection', listener);
+  assert.equal(ana.broken, null);
+  assert.deepEqual(errors, ['storage is full']);
+  assert.throws(() => ana.announce('a'), /full/, 'who calls it gets it');
+  assert.equal(ana.broken, null);
+});
+
 test('ignores other decks and unknown players', async () => {
   const [ana] = table(2);
   await ana.idle();

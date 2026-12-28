@@ -291,14 +291,24 @@ export class SecretDeck {
       try {
         for (let job; this.#broken === null && (job = this.#job()); ) {
           await job;
-          this.#onChange();
+          this.#report();
         }
       } catch (error) {
         this.#break(error);
-        this.#onChange();
+        this.#report();
       }
       this.#working = null;
     })();
+  }
+
+  /** Calls onChange where nobody would get its errors. They are of the page, not of the deck. */
+  #report() {
+    try {
+      this.#onChange();
+    } catch (error) {
+      // For it to be told as any other error that nobody handles.
+      Promise.reject(error);
+    }
   }
 
   /** @returns {Promise<void> | null} What is to be done now, if anything. */
