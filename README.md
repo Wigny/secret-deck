@@ -19,18 +19,17 @@ after a reload.
 
 Every player has a `SecretDeck` of the same `id`, and sends the others what it has for them.
 
-[`example/index.html`](example/index.html) is a whole game for two, where each gets a card,
-guesses whether it is higher or lower than the other's, and then both show them. Save it and
-open it in a browser: there is nothing to install. Both players are in one page, and talk over a
-[`BroadcastChannel`](https://developer.mozilla.org/docs/Web/API/BroadcastChannel), with no server.
+[`example/index.html`](example/index.html) is a whole game of blackjack against the computer.
+Save it and open it in a browser: there is nothing to install. You and the dealer each have a
+deck, and the dealer's hidden card stays so until you stand: your deck cannot open it before.
 
 For your own game, run `npm install github:wigny/secret-deck`, and import `SecretDeck` from
 `'secret-deck'`.
 
-In a real game, send the same text over a WebSocket or WebRTC instead, in its step 2. There the
-network must tell who a message is from, while here the players just say it. It may lose
-a message, or bring it late: call `send()` again now and then, and when someone reconnects.
-And save the deck, for a player to go on after a reload: see `fromJSON` below.
+To play between devices, change `send()` in the example to use a network, such as a WebSocket
+or WebRTC, and give what arrives to `receive()`. The network must tell who a message is from. It
+may lose one, or bring it late: send again now and then to who is `waiting`, and when someone
+reconnects. And save the deck, for a player to go on after a reload: see `fromJSON` below.
 
 ### All that a deck has
 
