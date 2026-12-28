@@ -119,6 +119,7 @@ test('announces in order, each player apart, and after a reload', async () => {
 test('refuses players that cannot be, as when me and players are swapped', () => {
   assert.throws(() => new SecretDeck('deck', CARDS, 2, 4), /not a possible deck/);
   assert.throws(() => new SecretDeck('deck', CARDS, 2, 2), /not a possible deck/);
+  for (const [cards, players, me] of [[8, 2, 0.5], [8.5, 2, 0], [8, 2.5, 0], ['8', 2, 0], [8, '2', 0]]) assert.throws(() => new SecretDeck('deck', cards, players, me), /not a possible deck/);
 });
 
 test('ignores other decks and unknown players', async () => {

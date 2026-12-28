@@ -84,8 +84,9 @@ export class SecretDeck {
    * @param {() => void} [onChange] Called when there is something new to show, save or send.
    * @param {Progress} [progress] Only for fromJSON().
    */
-  constructor(id, cards, players, me, onChange = () => {}, { shuffle, keys, given, seen, said, mail, broken } = none(players)) {
-    if (!(players >= 2 && cards >= 2 && me >= 0 && me < players)) throw new Error('not a possible deck');
+  constructor(id, cards, players, me, onChange = () => {}, progress) {
+    if (![cards, players, me].every(Number.isInteger) || !(players >= 2 && cards >= 2 && me >= 0 && me < players)) throw new Error('not a possible deck');
+    const { shuffle, keys, given, seen, said, mail, broken } = progress ?? none(players);
     this.#id = id;
     this.#cards = cards;
     this.#players = players;
