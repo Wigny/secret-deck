@@ -113,6 +113,22 @@ test('announce what the others get, and only what can be sent', async () => {
   assert.deepEqual(decks.map((deck) => deck.verified), [true, true]);
 });
 
+test('finishes at once, saving and sending only once', async () => {
+  const decks = table(2);
+  await talk(decks);
+  let changes = 0;
+  // Bob's storage is full, at first.
+  const bob = SecretDeck.fromJSON(copy(decks[1]), () => {
+    if (++changes === 1) throw new Error('storage is full');
+  });
+  decks[1] = bob;
+  assert.throws(() => bob.finish(), /full/);
+  assert.equal(changes, 1);
+  decks[0].finish();
+  await talk(decks);
+  assert.deepEqual([...seenBy(decks[0])].sort(), places());
+});
+
 test('revealing again sends nothing', async () => {
   const decks = table(2);
   await talk(decks);

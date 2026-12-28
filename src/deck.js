@@ -216,11 +216,27 @@ export class SecretDeck {
    * @param {Player | 'all'} to
    */
   reveal(place, to) {
-    const me = this.#me;
-    const { done } = this.#shuffle;
-    if (this.#broken !== null) throw new Error('the deck is broken');
-    if (!done || !this.ready) throw new Error('not shuffled yet');
+    this.#checkOpen();
     this.#check(place);
+    const changed = this.#reveal(place, to);
+    this.#work();
+    if (changed) this.#changed();
+  }
+
+  /** @throws {Error} If no card can be revealed now. */
+  #checkOpen() {
+    if (this.#broken !== null) throw new Error('the deck is broken');
+    if (!this.ready) throw new Error('not shuffled yet');
+  }
+
+  /**
+   * @param {Place} place
+   * @param {Player | 'all'} to
+   * @returns {boolean} Whether there was something to send.
+   */
+  #reveal(place, to) {
+    const me = this.#me;
+    const done = /** @type {NonNullable<Shuffle['done']>} */ (this.#shuffle.done);
     const keys = (this.#keys[place] ??= {});
     keys[me] ??= hex(keyOf(done.locks[place]));
     const known = /** @type {[Player, Hex][]} */ (Object.entries(keys).map(([owner, key]) => [Number(owner), key]));
@@ -235,8 +251,7 @@ export class SecretDeck {
       this.#put(player, { place, keys: news });
       changed = true;
     }
-    this.#work();
-    if (changed) this.#changed();
+    return changed;
   }
 
   /**
@@ -244,12 +259,16 @@ export class SecretDeck {
    * Nothing can be announced after. Doing it again changes nothing.
    */
   finish() {
-    for (let place = 0; place < this.#cards; place++) this.reveal(place, 'all');
-    if (this.#done.includes(this.#me)) return;
-    this.#done.push(this.#me);
-    this.#tellAll({ done: true });
+    this.#checkOpen();
+    let changed = false;
+    for (let place = 0; place < this.#cards; place++) changed = this.#reveal(place, 'all') || changed;
+    if (!this.#done.includes(this.#me)) {
+      this.#done.push(this.#me);
+      this.#tellAll({ done: true });
+      changed = true;
+    }
     this.#work();
-    this.#changed();
+    if (changed) this.#changed();
   }
 
   /**
