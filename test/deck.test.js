@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SecretDeck } from '../src/deck.js';
-import { MAX_CARD, P } from '../src/locks.js';
+import { ORDER, hex, readCard, shuffled } from '../src/locks.js';
 
-// Few cards, as each takes a while to lock.
 const CARDS = 8;
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
@@ -72,7 +71,7 @@ test('goes on after all reload at any moment, and after messages are lost', asyn
   for (let i = 0; i < 40 && !(decks.every((deck) => deck.ready && deck.waiting.length === 0)); i++) {
     // In the middle of the work, half of the times.
     if (i % 2) await Promise.all(decks.map((deck) => deck.idle()));
-    else await new Promise((resolve) => setTimeout(resolve, 60));
+    else await new Promise((resolve) => setTimeout(resolve, 2));
     const sent = decks.flatMap((deck, from) => deck.waiting.map((to) => [from, to, copy(deck.outgoing(to))]));
     // Every third time, nothing arrives.
     if (i % 3 !== 2) for (const [from, to, data] of sent) decks[to].receive(from, data);
@@ -85,16 +84,15 @@ test('goes on after all reload at any moment, and after messages are lost', asyn
   await talk(decks);
   assert.notEqual(decks[0].cardAt(3), null);
   reload();
-  assert.equal(decks[0].ready, false);
+  assert.ok(decks[0].ready);
   const [card, ...others] = decks.map((deck) => deck.cardAt(3));
   assert.deepEqual(others, [card, card], 'what was seen is there at once');
   await talk(decks);
-  assert.ok(decks[0].ready);
   assert.deepEqual(decks.map((deck) => deck.broken), [null, null, null]);
 });
 
 test('lets the page go on while it works', async () => {
-  const decks = table(2, 16);
+  const decks = table(4, 40);
   let longest = 0;
   let last = performance.now();
   const tick = setInterval(() => {
@@ -103,8 +101,8 @@ test('lets the page go on while it works', async () => {
   }, 1);
   await talk(decks);
   clearInterval(tick);
-  const deck = 2 * 16 * 14;
-  assert.ok(longest < deck / 2, `froze for ${longest} ms`);
+  // All four work here at once: alone, each would take a fourth of it.
+  assert.ok(longest < 60, `froze for ${longest} ms`);
 });
 
 test('announces in order, each player apart, and after a reload', async () => {
@@ -131,8 +129,6 @@ test('ignores other decks and unknown players', async () => {
   assert.equal(JSON.stringify(ana), before);
 });
 
-const hex = (number) => number.toString(16);
-
 test('breaks, for all, with whatever is not allowed', async () => {
   const start = table(3);
   await talk(start);
@@ -145,7 +141,8 @@ test('breaks, for all, with whatever is not allowed', async () => {
     "a key of Ana's": { place: 0, keys: [[0, 'abc']] },
     'a key of nobody': { place: 0, keys: [[7, 'abc']] },
     'a place that is none': { place: '__proto__', keys: [[1, 'abc']] },
-    'a number too large': { place: 0, keys: [[1, hex(P + 1n)]] },
+    'a key too large': { place: 0, keys: [[1, hex(ORDER)]] },
+    'a key that is zero': { place: 0, keys: [[1, '0']] },
     nonsense: null,
   };
   await Promise.all(Object.entries(wrong).map(async ([name, message]) => {
@@ -172,7 +169,7 @@ test('takes only whole decks of different cards', async () => {
   const [ana] = table(2);
   await ana.idle();
   const { deck } = copy(ana.outgoing(1)).messages[0];
-  for (const bad of [null, [], deck.slice(1), [deck[1], ...deck.slice(1)], [`0${deck[1]}`, ...deck.slice(1)], ['0', ...deck.slice(1)], ['1', ...deck.slice(1)], [hex(MAX_CARD + 1n), ...deck.slice(1)], [5, ...deck.slice(1)]]) {
+  for (const bad of [null, [], deck.slice(1), [deck[1], ...deck.slice(1)], [deck[1].toUpperCase(), ...deck.slice(1)], ['0'.repeat(64), ...deck.slice(1)], ['f'.repeat(64), ...deck.slice(1)], [deck[0].slice(2), ...deck.slice(1)], [5, ...deck.slice(1)]]) {
     const bob = new SecretDeck('deck', CARDS, 2, 1);
     bob.receive(0, { id: 'deck', have: 0, from: 0, messages: [{ step: 1, deck: bad }], broken: null });
     assert.notEqual(bob.broken, null, JSON.stringify(bad)?.slice(0, 40));
@@ -191,55 +188,40 @@ test('finds out a deck that is not the same for all, once a changed card is seen
   assert.ok(decks.every((deck) => deck.broken !== null));
 });
 
-/** Ana's first deck, changed before Bob shuffles it; and hers again, once he did. */
-const cheat = async (change, repair) => {
-  const decks = table(2);
-  let marked;
-  await talk(decks, (data, from) => {
-    for (const { step, deck } of data.messages) {
-      if (from === 0 && step === 1) change(deck);
-      if (from === 1 && step === 2) marked = deck;
-      if (from === 0 && step === 3) repair?.(deck);
-    }
-    return data;
-  });
-  return { decks, marked };
-};
-
-test('a card cannot be followed through the shuffle by changing its sign', async () => {
-  // P - x opens to the same card as x, but is a square only if x is not: a lock would keep that.
-  const { decks } = await cheat((deck) => {
-    deck[0] = hex(P - BigInt(`0x${deck[0]}`));
-  });
-  assert.match(decks[1].broken, /out of range/);
-  const isSquare = (x) => {
-    let [a, n, sign] = [x % P, P, 1];
-    while (a) {
-      while (!(a & 1n)) {
-        a >>= 1n;
-        if ([3n, 5n].includes(n & 7n)) sign = -sign;
-      }
-      [a, n] = [n, a];
-      if ((a & 3n) === 3n && (n & 3n) === 3n) sign = -sign;
-      a %= n;
-    }
-    return sign === 1;
-  };
-  // What is sent is a mix of both kinds, whatever the cards were.
-  const { marked } = await cheat(() => {});
-  const { marked: more } = await cheat(() => {});
-  const kinds = new Set([...marked, ...more].map((card) => isSquare(BigInt(`0x${card}`))));
-  assert.equal(kinds.size, 2);
-});
-
 test('finds out a card put twice in the deck, disguised, once both are seen', async () => {
-  const square = (x) => ((y) => (y > P / 2n ? P - y : y))((x * x) % P);
-  // The first card is the second one squared, so that it does not look the same.
-  const { decks } = await cheat((deck) => {
-    deck[0] = hex(square(BigInt(`0x${deck[1]}`)));
+  const decks = table(2);
+  // Ana makes the first card the double of the second one, so that it does not look the same.
+  await talk(decks, (data, from) => {
+    for (const { step, deck } of data.messages) if (from === 0 && step === 1) deck[0] = readCard(deck[1]).double().toHex();
+    return data;
   });
   assert.equal(decks[1].broken, null, 'not yet');
   for (const place of places()) for (const deck of decks) if (deck.broken === null) deck.reveal(place, 'all');
   await talk(decks);
   assert.ok(decks.every((deck) => deck.broken !== null));
+});
+
+test('a locked card tells nothing by how it is written: there is only one way', () => {
+  // The points of the curve that are not in the group, or that are but written otherwise.
+  const negative = `01${'0'.repeat(62)}`;
+  const beyond = `ee${'f'.repeat(60)}7f`;
+  for (const text of [negative, beyond]) assert.throws(() => readCard(text));
+});
+
+test('shuffles to every order as likely', () => {
+  const times = {};
+  for (let i = 0; i < 6000; i++) {
+    const order = shuffled([1, 2, 3]).join('');
+    times[order] = (times[order] ?? 0) + 1;
+  }
+  assert.equal(Object.keys(times).length, 6);
+  // Off by 6 standard deviations, once in many millions of runs.
+  for (const count of Object.values(times)) assert.ok(Math.abs(count - 1000) < 175, JSON.stringify(times));
+});
+
+test('what is sent of a deck of 40 cards for 4 players is small', async () => {
+  const [ana] = table(4, 40);
+  await ana.idle();
+  // Networks between browsers take up to 16 KB at once.
+  assert.ok(JSON.stringify(ana.outgoing(1)).length < 4000);
 });

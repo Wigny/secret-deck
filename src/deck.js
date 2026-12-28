@@ -8,7 +8,7 @@
  * src/shuffle.js shuffles, and src/mailbox.js keeps what each player is to be sent. A card
  * then opens with the keys of all the players to its place, and to no other.
  */
-import { P, fromHex, hex, numbersOf, openWith, readNumber, unlock } from './locks.js';
+import { cardsOf, fromHex, hex, keyOf, readCard, readKey, turn } from './locks.js';
 import { Mailbox } from './mailbox.js';
 import { pause } from './pause.js';
 import { Shuffle } from './shuffle.js';
@@ -131,7 +131,7 @@ export class SecretDeck {
     return this.#id;
   }
 
-  /** Whether all have shuffled, so that cards can be revealed. After a reload, it takes a moment. */
+  /** Whether all have shuffled, so that cards can be revealed. */
   get ready() {
     return this.#shuffle.done !== null;
   }
@@ -163,7 +163,7 @@ export class SecretDeck {
     if (!done) throw new Error('not shuffled yet');
     this.#check(place);
     const keys = (this.#keys[place] ??= {});
-    keys[me] ??= hex(done.locks[place].decryptionKey.d);
+    keys[me] ??= hex(keyOf(done.locks[place]));
     const known = /** @type {[Player, Hex][]} */ (Object.entries(keys).map(([owner, key]) => [Number(owner), key]));
     const given = (this.#given[place] ??= {});
     let changed = false;
@@ -276,7 +276,7 @@ export class SecretDeck {
     this.#check(place);
     for (const [owner, text] of message.keys) {
       if (!this.#others.includes(owner)) throw new Error('nobody has that key');
-      const key = hex(readNumber(text, P));
+      const key = hex(readKey(text));
       const keys = (this.#keys[place] ??= {});
       if ((keys[owner] ??= key) !== key) throw new Error('two different keys to one place');
     }
@@ -309,7 +309,7 @@ export class SecretDeck {
     const place = Object.keys(this.#keys)
       .map(Number)
       .find((each) => !(each in this.#seen) && this.#others.every((player) => player in this.#keys[each]));
-    return place === undefined ? null : this.#open(place, unlock(fromHex(deck[place]), locks[place]));
+    return place === undefined ? null : this.#open(place, turn(readCard(deck[place]), keyOf(locks[place])));
   }
 
   /** @param {import('./shuffle.js').Step} step */
@@ -321,14 +321,14 @@ export class SecretDeck {
 
   /**
    * @param {Place} place
-   * @param {bigint} card With only the locks of the others.
+   * @param {import('./locks.js').Card} card With only the locks of the others.
    */
   async #open(place, card) {
     for (const player of this.#others) {
       await pause();
-      card = openWith(card, fromHex(this.#keys[place][player]));
+      card = turn(card, fromHex(this.#keys[place][player]));
     }
-    const found = (await numbersOf(this.#cards)).indexOf(card);
+    const found = cardsOf(this.#cards).findIndex((each) => each.equals(card));
     if (found === -1) throw new Error('a key does not open its card');
     if (Object.values(this.#seen).includes(found)) throw new Error('a card came up twice');
     this.#seen[place] = found;

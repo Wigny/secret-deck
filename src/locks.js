@@ -1,130 +1,107 @@
 // @ts-check
 /**
- * @file Uses mental-poker-toolkit with settings that are safe, which its own
- * examples are not. It does the encryption; this only chooses the numbers.
+ * @file Uses the group ristretto255, from @noble/curves, to lock cards. That library does
+ * the encryption; this only chooses what to lock.
  *
- * Its locks are powers: x^e mod p, undone by x^d mod p. For them to tell nothing:
- * - p has 2048 bits, and (p - 1) / 2 is also prime. It can be known to all.
- * - Cards are hashes. As 1, 2, 3, they could be told apart once locked: 1 stays 1,
- *   and the locked 2 and 3 multiply to the locked 6.
- * - x and p - x count as the same number, the smaller one. Otherwise a lock keeps
- *   whether x is a square, and who changed the sign of a card before the others
- *   shuffle could tell where it went.
+ * A card is a point, a lock is a secret number that multiplies it, and its key is the
+ * inverse of that number. So locks can be put on and taken off in any order. For them to
+ * tell nothing:
+ * - Cards are hashed to points. Were they 1, 2 and 3 times the same one, whoever locks
+ *   them could tell them apart: the locked 1 and 2 add to the locked 3.
+ * - The group has a prime order, and each point only one way to be written, so there is
+ *   nothing of a card that a lock keeps.
  */
-import { DecryptionKey, EncodedDeck, generateShamirRivestAdleman } from 'mental-poker-toolkit';
+import { ristretto255, ristretto255_hasher } from '@noble/curves/ed25519.js';
 
-/** @typedef {import('mental-poker-toolkit').ShamirRivestAdleman} Lock */
+const { Point } = ristretto255;
+const { Fn: Numbers } = Point;
+
+/** @typedef {InstanceType<typeof Point>} Card */
+/** @typedef {bigint} Lock Not zero, and less than ORDER. */
 /** @typedef {string} Hex */
+
+/** How many points there are. */
+export const ORDER = Numbers.ORDER;
 
 /** @param {bigint} number */
 export const hex = (number) => number.toString(16);
 
-/** @param {Hex} text One of ours: others' go through readNumber(). */
+/** @param {Hex} text One of ours: others' go through readKey(). */
 export const fromHex = (text) => BigInt(`0x${text}`);
 
-/** The 2048-bit prime of RFC 3526, group 14. */
-export const P = BigInt(
-  '0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DD' +
-    'EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED' +
-    'EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F' +
-    '83655D23DCA3AD961C62F356208552BB9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3B' +
-    'E39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF6955817183995497CEA956AE515D2261898FA0510' +
-    '15728E5A8AACAA68FFFFFFFFFFFFFFFF',
-);
+/** @returns {Lock} */
+export const makeLock = () => ristretto255_hasher.hashToScalar(crypto.getRandomValues(new Uint8Array(64)));
 
-/** The toolkit multiplies two primes. With 2 as the other, it works just as with p alone. */
-const Q = 2n;
-
-/** The size of e: enough for the 2048 bits of p, and faster than a longer one. */
-const LOCK_BITS = 256;
-
-/** How many times 256 bits to hash for a card: more than p has, so that no number is likelier than another. */
-const HASHES = 9;
-
-/** @param {bigint} x */
-const smaller = (x) => {
-  const rest = x % P;
-  return rest > P / 2n ? P - rest : rest;
-};
+/** @param {Lock} lock */
+export const keyOf = (lock) => Numbers.inv(lock);
 
 /**
- * @param {bigint} [e] Of a lock made before.
- * @returns {Promise<Lock>}
+ * Puts a lock on a card or, with its key, takes it off.
+ * @param {Card} card
+ * @param {bigint} lockOrKey
  */
-export const makeLock = (e) => generateShamirRivestAdleman({ bits: LOCK_BITS, keys: { p: P, q: Q, e } });
+export const turn = (card, lockOrKey) => card.multiply(lockOrKey);
 
 /**
- * @param {bigint} card
- * @param {Lock} lock
- */
-export const lock = (card, lock) => smaller(lock.encrypt(card));
-
-/**
- * @param {bigint} card
- * @param {Lock} lock
- */
-export const unlock = (card, lock) => smaller(lock.decrypt(card));
-
-/**
- * Takes a lock off with its key alone, as someone else gave it.
- * @param {bigint} card
- * @param {bigint} key
- */
-export function openWith(card, key) {
-  return smaller(new DecryptionKey(key, P).decrypt(card));
-}
-
-/**
- * @param {bigint[]} cards
- * @returns {bigint[]} In an order that nobody can foresee.
+ * @template T
+ * @param {T[]} cards
+ * @returns {T[]} In an order that nobody can foresee.
  */
 export function shuffled(cards) {
-  const deck = new EncodedDeck([...cards]);
-  deck.shuffle();
-  return deck.cards;
+  const deck = [...cards];
+  for (let left = deck.length; left > 1; left--) {
+    const at = below(left);
+    [deck[left - 1], deck[at]] = [deck[at], deck[left - 1]];
+  }
+  return deck;
 }
 
 /**
- * @param {number} count
- * @returns {Promise<bigint[]>} The number of each card, the same for everyone.
+ * @param {number} limit
+ * @returns {number} From 0, each as likely.
  */
-const cardNumbers = (count) =>
-  Promise.all(
-    Array.from({ length: count }, async (_, card) => {
-      let number = 0n;
-      for (let i = 0; i < HASHES; i++) {
-        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`secret-deck card ${card} ${i}`));
-        for (const byte of new Uint8Array(hash)) number = (number << 8n) | BigInt(byte);
-      }
-      return smaller(number);
-    }),
-  );
+function below(limit) {
+  const range = 2 ** 32;
+  for (;;) {
+    const [number] = crypto.getRandomValues(new Uint32Array(1));
+    // The last ones would make some numbers likelier.
+    if (number < range - (range % limit)) return number % limit;
+  }
+}
 
-/** @type {Map<number, Promise<bigint[]>>} */
+/** @type {Map<number, Card[]>} */
 const known = new Map();
 
 /**
  * @param {number} count
- * @returns {Promise<bigint[]>} The same as cardNumbers, worked out only once.
+ * @returns {readonly Card[]} Each card, the same for everyone. They are worked out only once.
  */
-export function numbersOf(count) {
-  const numbers = known.get(count) ?? cardNumbers(count);
-  known.set(count, numbers);
-  return numbers;
+export function cardsOf(count) {
+  const cards = known.get(count) ?? Array.from({ length: count }, (_, card) => /** @type {Card} */ (ristretto255_hasher.hashToCurve(new TextEncoder().encode(`secret-deck card ${card}`))));
+  known.set(count, cards);
+  return cards;
 }
 
 /**
- * Reads a number that came from someone else.
+ * Reads a locked card that came from someone else.
  * @param {unknown} text In hexadecimal.
- * @param {bigint} max
- * @throws {Error} If it is not one from 2 to max.
+ * @throws {Error} If it is not one.
  */
-export function readNumber(text, max) {
-  if (typeof text !== 'string' || text.length > 512 || !/^[0-9a-f]+$/.test(text)) throw new Error('not a number');
-  const number = fromHex(text);
-  if (number < 2n || number > max) throw new Error('number out of range');
-  return number;
+export function readCard(text) {
+  if (typeof text !== 'string' || !/^[0-9a-f]{64}$/.test(text)) throw new Error('not a card');
+  const card = Point.fromHex(text);
+  if (card.is0()) throw new Error('not a card');
+  return card;
 }
 
-/** The greatest number that stands for a card. */
-export const MAX_CARD = P / 2n;
+/**
+ * Reads a key that came from someone else.
+ * @param {unknown} text In hexadecimal.
+ * @throws {Error} If it is not one.
+ */
+export function readKey(text) {
+  if (typeof text !== 'string' || !/^[0-9a-f]{1,64}$/.test(text)) throw new Error('not a key');
+  const key = fromHex(text);
+  if (key === 0n || key >= ORDER) throw new Error('key out of range');
+  return key;
+}

@@ -2,14 +2,15 @@
 
 > [!IMPORTANT]
 > This library was completely planned and written by [Claude](https://claude.com/claude-code), an AI.
+> Nobody has audited it: do not play for money with it.
 
 Shuffles and deals cards between browsers, with no server and nobody to trust: no
 player, not even one who changes the code of the page, can see a card that the others
 do not let them see, or choose the order of the deck.
 
 It is for any card game: cards are numbers, and the game decides who may see which. It
-uses [mental-poker-toolkit](https://github.com/predatorray/mental-poker-toolkit) for the
-encryption, and adds what a game between several devices needs: safe settings, turns to
+uses the group ristretto255 of [@noble/curves](https://github.com/paulmillr/noble-curves)
+for the encryption, and adds what a game between several devices needs: turns to
 shuffle, handing over keys, checking what the others send, saving, and catching up
 after a reload.
 
@@ -27,7 +28,7 @@ function onChange() {
   for (const player of deck.waiting) send(player, JSON.stringify(deck.outgoing(player)));
 }
 
-// From the network, which must tell who sent it:
+// From the network, which must tell who sent it, and keep what each sends in order:
 deck.receive(player, JSON.parse(text));
 ```
 
@@ -61,11 +62,9 @@ and never because someone asks.
 - Notice by itself that a player announces one thing to some and another to others.
 - Say who cheated: only that the deck is broken.
 
-Nobody has audited it. Do not play for money with it.
-
 ## How long it takes
 
-With 40 cards, in Chromium on a desktop, 2.8 s to shuffle for 4 players, and 13 s with the
+With 40 cards, in Chromium on a desktop, 0.2 s to shuffle for 4 players, and 1 s with the
 processor slowed down 4 times, plus the network. It works on one card at a time, for the
 page to go on meanwhile; animate with CSS transforms, which stay smooth even then.
 

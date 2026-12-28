@@ -1,20 +1,24 @@
 {
   "name": "secret-deck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shuffle and deal cards between browsers, with nobody to trust",
   "type": "module",
   "exports": "./src/deck.js",
-  "files": ["src"],
-  "engines": { "node": ">=22" },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "check": "tsc",
     "test": "tsc && node --test"
   },
-  "dependencies": {
-    "mental-poker-toolkit": "1.0.2"
-  },
   "devDependencies": {
     "@types/node": "26.6.12",
     "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.2"
   }
 }
