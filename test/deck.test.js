@@ -74,6 +74,11 @@ test('is verified only once every card was seen, and tells who holds it back', a
   await talk(decks);
   assert.deepEqual(decks.map((deck) => deck.verified), [true, true, true]);
   assert.deepEqual(ana.awaited, []);
+  // A sore loser cannot void it after.
+  const letter = copy(cris.outgoing(0));
+  for (const bad of [{ said: 'late' }, { done: true }, null]) ana.receive(2, { ...letter, version: letter.version + 1, from: letter.from + letter.messages.length, messages: [bad] });
+  ana.receive(2, { ...letter, version: letter.version + 2, broken: 'it is broken' });
+  assert.deepEqual([ana.verified, ana.broken], [true, null]);
 });
 
 test('finds out a player who announces different things to different players, once all finished', async () => {

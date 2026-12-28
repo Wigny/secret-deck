@@ -254,6 +254,7 @@ export class SecretDeck {
 
   /**
    * Whether all have finished, every card has been seen, each once, and all were told the same.
+   * Then it stays so: nothing that comes after can break the deck.
    * Who put a card twice in the deck, chose one, or announced different things to different
    * players, would have been found out. Do not take the result of a game before.
    */
@@ -316,13 +317,15 @@ export class SecretDeck {
     // 0.2 told it in the same way, so that we stop telling them.
     if (data.broken) mail.hearBroken(data.told === true);
     if (this.#broken !== null) return;
+    // Then nobody can void the result any more.
+    const { verified } = this;
     try {
       if (data.format !== FORMAT) throw new Error(OTHER_VERSION);
       // So that all know what to do about it.
       if (data.broken) throw new Error(data.broken === OTHER_VERSION ? OTHER_VERSION : TOLD);
       for (const message of mail.open(data)) this.#take(player, message);
     } catch (error) {
-      this.#break(error);
+      if (!verified) this.#break(error);
     }
     this.#work();
     this.#changed();
