@@ -8,7 +8,8 @@ Shuffles and deals cards between browsers, with no server and nobody to trust: n
 player, not even one who changes the code of the page, can see a card that the others
 do not let them see, or choose the order of the deck.
 
-It is for any card game: cards are numbers, and the game decides who may see which. It
+It is for any card game whose deck is shuffled once: cards are numbers, and the game
+decides who may see which. It
 uses the group ristretto255 of [@noble/curves](https://github.com/paulmillr/noble-curves)
 for the encryption, and adds what a game between several devices needs: turns to
 shuffle, handing over keys, checking what the others send, saving, and catching up
@@ -63,9 +64,12 @@ and never because someone asks.
 
 ## What it cannot do
 
+- Shuffle some of the cards again while players hold others, as Uno or rummy do with the
+  discard pile. A new deck would have all the cards, those in the hands too.
 - Go on without a player: their keys go with them.
 - Keep players from telling each other their cards.
-- Say who cheated: only that the deck is broken.
+- Always say who cheated. It does when a player sends a wrong key, but not when a card
+  is twice in the deck, or when players were told different things.
 
 ## How long it takes
 
