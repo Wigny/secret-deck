@@ -222,6 +222,25 @@ export class SecretDeck {
   }
 
   /**
+   * Reveals every card to all, as far as it depends on us, as all must when the game ends.
+   * Doing it again changes nothing.
+   */
+  finish() {
+    for (let place = 0; place < this.#cards; place++) this.reveal(place, 'all');
+  }
+
+  /** Whether every card has been seen, each once: a card put twice in the deck, or chosen by a cheater, would be found out. Do not take the result of a game before. */
+  get verified() {
+    return this.#broken === null && Object.keys(this.#seen).length === this.#cards;
+  }
+
+  /** @returns {Player[]} Who has yet to reveal all the cards that we have not seen. */
+  get awaited() {
+    const unseen = [...Array(this.#cards).keys()].filter((place) => !(place in this.#seen));
+    return this.#others.filter((player) => unseen.some((place) => !(player in (this.#keys[place] ?? {}))));
+  }
+
+  /**
    * Tells all the others something of the game, such as a move. It can be done at any
    * time, and reaches them after all that we did before. The library does not look at it.
    * @param {any} data To be sent as JSON.

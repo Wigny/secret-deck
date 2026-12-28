@@ -56,6 +56,26 @@ test('shows a card only to whom all the others reveal it, who can then show it a
   assert.throws(() => bob.reveal(CARDS, 'all'), /no such place/);
 });
 
+test('is verified only once every card was seen, and tells who holds it back', async () => {
+  const decks = table(3);
+  const [ana, bob, cris] = decks;
+  await talk(decks);
+  assert.deepEqual([ana.verified, ana.awaited], [false, [1, 2]]);
+  ana.finish();
+  bob.finish();
+  // Cris reveals only some.
+  for (const place of [0, 1, 2]) cris.reveal(place, 'all');
+  await talk(decks);
+  // Who holds back sees all.
+  assert.deepEqual(decks.map((deck) => deck.verified), [false, false, true]);
+  assert.deepEqual([ana.awaited, bob.awaited, cris.awaited], [[2], [2], []]);
+  assert.deepEqual(decks.map((deck) => deck.broken), [null, null, null]);
+  cris.finish();
+  await talk(decks);
+  assert.deepEqual(decks.map((deck) => deck.verified), [true, true, true]);
+  assert.deepEqual(ana.awaited, []);
+});
+
 test('revealing again sends nothing', async () => {
   const decks = table(2);
   await talk(decks);

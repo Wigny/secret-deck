@@ -39,6 +39,9 @@ They start to shuffle at once. Then:
 | `deck.ready` | Whether all have shuffled. |
 | `deck.reveal(place, to)` | Lets a player, or `'all'`, see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
 | `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
+| `deck.finish()` | Reveals every card to all, as far as it depends on us. |
+| `deck.verified` | Whether every card has been seen, each once. |
+| `deck.awaited` | Who has yet to reveal every card that we have not seen. |
 | `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
 | `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, and `OTHER_VERSION` when a player has another version of this library: all must then reload. |
 | `deck.waiting` | Who to send something. Look again when someone reconnects. |
@@ -51,8 +54,10 @@ and never because someone asks.
 ## What the game must do
 
 - Check that a card shown is one that the player had, and that they may play it.
-- **Have every card revealed to all when the game ends.** Who puts a card twice in the
-  deck, to learn where it is, leaves another out: it is found out once both are seen.
+- **Call `finish()` when the game ends, and take its result only once the deck is
+  `verified`.** Who puts a card twice in the deck, to learn where it is, leaves another
+  out: it is found out once both are seen. A player who does not finish, as a sore loser
+  might, holds it back: show who is `awaited`.
 - Use an `id` only once, and never send what is saved, which has the player's secrets.
 
 ## What it cannot do
