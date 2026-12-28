@@ -26,6 +26,7 @@ is no server to set up, nor anything to install.
 
 Save this as `game.html` and open it in two tabs, with `?game=1&me=0` at the end of the address
 in one, and `?game=1&me=1` in the other. For a new game, change the `1` of `game` in both.
+Do so after a reload too, as this example does not save the deck.
 
 ```html
 <!doctype html>
@@ -51,12 +52,10 @@ in one, and `?game=1&me=1` in the other. For a new game, change the `1` of `game
   const me = Number(url.get('me')); // 0 or 1
   const other = 1 - me;
 
-  // 1. Start a deck of 52 cards for 2 players, or go on with the saved one after a reload.
-  const key = `${id}-player-${me}`;
-  const saved = localStorage.getItem(key);
-  const deck = saved ? SecretDeck.fromJSON(JSON.parse(saved), onChange) : new SecretDeck(id, 52, 2, me, onChange);
+  // 1. Start a deck of 52 cards for 2 players.
+  const deck = new SecretDeck(id, 52, 2, me, onChange);
 
-  // 2. Connect it to the network, which may lose a message, or bring it late.
+  // 2. Connect it to the network.
   const channel = new BroadcastChannel(id);
   channel.onmessage = ({ data }) => {
     if (data.to === me) deck.receive(data.from, JSON.parse(data.text));
@@ -64,11 +63,9 @@ in one, and `?game=1&me=1` in the other. For a new game, change the `1` of `game
   function send() {
     for (const to of deck.waiting) channel.postMessage({ from: me, to, text: JSON.stringify(deck.outgoing(to)) });
   }
-  setInterval(send, 1000); // again, for a tab that was closed or reloading
 
-  // 3. Whenever something changes: save, always before sending, then send, play and show.
+  // 3. Whenever something changes: send, play and show.
   function onChange() {
-    localStorage.setItem(key, JSON.stringify(deck));
     send();
     play();
     show();
@@ -112,9 +109,10 @@ in one, and `?game=1&me=1` in the other. For a new game, change the `1` of `game
 With a bundler, such as Vite, leave the import map out, and run
 `npm install github:wigny/secret-deck` instead.
 
-In a real game, only step 2 changes: send the same text over a WebSocket or WebRTC. There the
-network must tell who a message is from, while here the tabs just say it, and each
-player keeps their save on their own device, while here both tabs share one storage.
+In a real game, send the same text over a WebSocket or WebRTC instead, in step 2. There the
+network must tell who a message is from, while here the tabs just say it. It may lose
+a message, or bring it late: call `send()` again now and then, and when someone reconnects.
+And save the deck, for a player to go on after a reload: see `fromJSON` below.
 
 ### All that a deck has
 
@@ -131,7 +129,7 @@ The players start to shuffle at once. Then:
 | `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
 | `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, `OTHER_VERSION` when a player has another version of this library, as all must then reload, `TOLD_APART` when players were told different things, and `SENT_APART` when they were sent different decks while shuffling. |
 | `deck.waiting` | Who to send something. Look again when someone reconnects. |
-| `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. It throws `OTHER_VERSION` for a deck that another version saved. |
+| `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload, with what `JSON.stringify(deck)` gave. Save it on the player's own device whenever `onChange` is called, always before sending. It throws `OTHER_VERSION` for a deck that another version saved. |
 
 So, to deal a card to a player, all the others `reveal` it to them; to play it, they
 `reveal` it to all. Each decides on their own what to reveal, from the rules of the game,
