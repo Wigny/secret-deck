@@ -343,6 +343,7 @@ export class SecretDeck {
     const before = mail.sent;
     // 0.2 told it in the same way, so that we stop telling them.
     if (data.broken) mail.hearBroken(data.told === true);
+    else if (data.told === true) mail.hearTold();
     if (this.#broken !== null) return;
     // Then nobody can void the result any more.
     const { verified } = this;

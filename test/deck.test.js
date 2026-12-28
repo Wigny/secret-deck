@@ -145,6 +145,20 @@ test('awaits whoever does not tell their hash of what was announced', async () =
   assert.deepEqual([decks[0].verified, decks[0].broken, decks[0].awaited], [false, null, [2]]);
 });
 
+test('stops talking when a false hash, sent to one, leaves the decks verified for some and broken for others', async () => {
+  const decks = table(3);
+  await talk(decks);
+  for (const deck of decks) deck.finish();
+  // Talking stops, or this fails.
+  await talk(decks, (data, from, to) => {
+    for (const message of data.messages) if (from === 2 && to === 0 && 'digest' in message) message.digest = 'false';
+    return data;
+  });
+  assert.deepEqual(decks.map((deck) => deck.broken), [TOLD_APART, null, null]);
+  assert.deepEqual(decks.map((deck) => deck.verified), [false, true, true]);
+  assert.deepEqual(decks.map((deck) => deck.waiting), [[], [], []]);
+});
+
 test('revealing again sends nothing', async () => {
   const decks = table(2);
   await talk(decks);

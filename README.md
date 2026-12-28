@@ -68,6 +68,9 @@ and never because someone asks.
   discard pile. A new deck would have all the cards, those in the hands too.
 - Go on without a player: their keys go with them.
 - Keep players from telling each other their cards.
+- Have all end alike when one lies at the very end. A player who sends a false hash of
+  what was announced to only some of the others breaks their decks, while the others'
+  are verified. The game may then ask the players whether they all have the same result.
 - Always say who cheated. It does when a player sends a wrong key, but not when a card
   is twice in the deck, or when players were told different things.
 

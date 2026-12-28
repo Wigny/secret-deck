@@ -77,7 +77,10 @@ export class Mailbox {
    * @returns {boolean} Whether they may not have all that is for them.
    */
   isDue(broken) {
-    return this.#owed || (broken ? !this.#told : this.#messages.length > 0);
+    if (this.#owed) return true;
+    // Then they take nothing more.
+    if (this.#told && !broken) return false;
+    return broken ? !this.#told : this.#messages.length > 0;
   }
 
   /**
@@ -93,6 +96,11 @@ export class Mailbox {
   hearBroken(told) {
     this.#told = true;
     this.#owed = !told;
+  }
+
+  /** That they know that the deck is broken, as when ours is and theirs not. */
+  hearTold() {
+    this.#told = true;
   }
 
   /**
