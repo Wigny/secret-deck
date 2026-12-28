@@ -83,3 +83,9 @@ page to go on meanwhile; animate with CSS transforms, which stay smooth even the
 npm install
 npm test    # checks types, and tests
 ```
+
+GitHub runs the same on every push.
+
+## Licence
+
+[MIT](LICENSE)

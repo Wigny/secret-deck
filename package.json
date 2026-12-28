@@ -2,6 +2,7 @@
   "name": "secret-deck",
   "version": "0.3.0",
   "description": "Shuffle and deal cards between browsers, with nobody to trust",
+  "license": "MIT",
   "type": "module",
   "exports": "./src/deck.js",
   "files": [
