@@ -285,9 +285,22 @@ test('tells apart a deck that another version saved or sent', async () => {
   const { format, ...old } = copy(decks[0]);
   assert.throws(() => SecretDeck.fromJSON(old), (error) => error.message === OTHER_VERSION);
   for (const deck of decks.slice(1)) deck.reveal(0, 'all');
-  // From Ana, who did not reload the page.
+  // From Ana, who did not reload the page. Talking stops, or this fails.
   await talk(decks, (data, from) => (from === 0 ? { ...data, format: format + 1 } : data));
   assert.deepEqual(decks.map((deck) => deck.broken), [OTHER_VERSION, OTHER_VERSION, OTHER_VERSION]);
+});
+
+test('reads nothing of what another version sends', async () => {
+  const decks = table(2);
+  await talk(decks);
+  // A letter of another version that says, in this one's words, that it was told: it is not believed.
+  const letter = { ...copy(decks[1].outgoing(0)), format: 0, broken: 'other', told: true };
+  decks[0].receive(1, letter);
+  assert.equal(decks[0].broken, OTHER_VERSION);
+  assert.deepEqual(decks[0].waiting, [1], 'still to be told once');
+  decks[0].outgoing(1);
+  decks[0].receive(1, letter);
+  assert.deepEqual(decks[0].waiting, [], 'and only once');
 });
 
 test('ignores other decks and unknown players', async () => {

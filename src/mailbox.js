@@ -98,6 +98,13 @@ export class Mailbox {
     this.#owed = !told;
   }
 
+  /** That they have another version, to be told only once that the deck is broken. */
+  hearOtherVersion() {
+    if (this.#told) return;
+    this.#told = true;
+    this.#owed = true;
+  }
+
   /** That they know that the deck is broken, as when ours is and theirs not. */
   hearTold() {
     this.#told = true;

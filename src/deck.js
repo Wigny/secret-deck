@@ -355,14 +355,16 @@ export class SecretDeck {
     if (data?.id !== this.#id || !this.#others.includes(player)) return;
     const mail = this.#mail[player];
     const before = mail.sent;
-    // 0.2 told it in the same way, so that we stop telling them.
-    if (data.broken) mail.hearBroken(data.told === true);
+    const other = data.format !== FORMAT;
+    // Nothing is read of what another version sends: they are told once that it cannot go on.
+    if (other) mail.hearOtherVersion();
+    else if (data.broken) mail.hearBroken(data.told === true);
     else if (data.told === true) mail.hearTold();
     if (this.#broken !== null) return;
     // Then nobody can void the result any more.
     const { verified } = this;
     try {
-      if (data.format !== FORMAT) throw new Error(OTHER_VERSION);
+      if (other) throw new Error(OTHER_VERSION);
       // So that all know what to do about it.
       if (data.broken) throw new Error(data.broken === OTHER_VERSION ? OTHER_VERSION : TOLD);
       for (const message of mail.open(data)) this.#take(player, message);
