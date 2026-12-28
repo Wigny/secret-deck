@@ -44,7 +44,7 @@ They start to shuffle at once. Then:
 | `deck.verified` | Whether all have finished, every card has been seen, each once, and all were told the same. |
 | `deck.awaited` | Who has yet to finish, or to reveal every card that we have not seen. |
 | `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
-| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, and `OTHER_VERSION` when a player has another version of this library: all must then reload. |
+| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, `OTHER_VERSION` when a player has another version of this library, as all must then reload, and `TOLD_APART` when players were told different things. |
 | `deck.waiting` | Who to send something. Look again when someone reconnects. |
 | `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. It throws `OTHER_VERSION` for a deck that another version saved. |
 

@@ -78,6 +78,9 @@ export const TOLD = 'another player found the deck broken';
  */
 export const OTHER_VERSION = 'a player has another version of secret-deck';
 
+/** Why a deck is broken when players were told different things: one of them lied, but who is not known. */
+export const TOLD_APART = 'players were told different things';
+
 /** Of what is saved and sent. It is raised whenever either changes. */
 const FORMAT = 2;
 
@@ -457,7 +460,7 @@ export class SecretDeck {
   /** @throws {Error} If others were told something else. */
   #compare() {
     const digest = this.#digests[this.#me];
-    if (digest !== undefined && Object.values(this.#digests).some((each) => each !== digest)) throw new Error('players were told different things');
+    if (digest !== undefined && Object.values(this.#digests).some((each) => each !== digest)) throw new Error(TOLD_APART);
   }
 
   /** @param {import('./shuffle.js').Step} step */

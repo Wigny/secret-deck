@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OTHER_VERSION, SecretDeck } from '../src/deck.js';
+import { OTHER_VERSION, SecretDeck, TOLD_APART } from '../src/deck.js';
 import { ORDER, cardsOf, fromHex, hex, keyOf, makeLock, readPoint, shuffled, turn } from '../src/locks.js';
 
 const CARDS = 8;
@@ -90,7 +90,7 @@ test('finds out a player who announces different things to different players, on
   for (const deck of decks) deck.finish();
   assert.throws(() => bob.announce('late'), /finished/);
   await talk(decks);
-  assert.deepEqual(decks.map((deck) => deck.broken), Array(3).fill('players were told different things'));
+  assert.deepEqual(decks.map((deck) => deck.broken), Array(3).fill(TOLD_APART));
 });
 
 test('revealing again sends nothing', async () => {
