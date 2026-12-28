@@ -19,6 +19,7 @@
     "typescript": "7.1.2"
   },
   "dependencies": {
-    "@noble/curves": "2.5.2"
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1"
   }
 }

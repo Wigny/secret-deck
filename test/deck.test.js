@@ -66,14 +66,31 @@ test('is verified only once every card was seen, and tells who holds it back', a
   // Cris reveals only some.
   for (const place of [0, 1, 2]) cris.reveal(place, 'all');
   await talk(decks);
-  // Who holds back sees all.
-  assert.deepEqual(decks.map((deck) => deck.verified), [false, false, true]);
+  // Who holds back sees all, but has not finished.
+  assert.deepEqual(decks.map((deck) => deck.verified), [false, false, false]);
   assert.deepEqual([ana.awaited, bob.awaited, cris.awaited], [[2], [2], []]);
   assert.deepEqual(decks.map((deck) => deck.broken), [null, null, null]);
   cris.finish();
   await talk(decks);
   assert.deepEqual(decks.map((deck) => deck.verified), [true, true, true]);
   assert.deepEqual(ana.awaited, []);
+});
+
+test('finds out a player who announces different things to different players, once all finished', async () => {
+  const decks = table(3);
+  const [ana, bob, cris] = decks;
+  await talk(decks);
+  // Ana tells Cris another move.
+  ana.announce('a move');
+  await talk(decks, (data, from, to) => {
+    for (const message of data.messages) if (from === 0 && to === 2 && 'said' in message) message.said = 'another move';
+    return data;
+  });
+  assert.deepEqual([bob.saidBy(0), cris.saidBy(0)], [['a move'], ['another move']]);
+  for (const deck of decks) deck.finish();
+  assert.throws(() => bob.announce('late'), /finished/);
+  await talk(decks);
+  assert.deepEqual(decks.map((deck) => deck.broken), Array(3).fill('players were told different things'));
 });
 
 test('revealing again sends nothing', async () => {
