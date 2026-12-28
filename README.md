@@ -28,7 +28,7 @@ function onChange() {
   for (const player of deck.waiting) send(player, JSON.stringify(deck.outgoing(player)));
 }
 
-// From the network, which must tell who sent it, and keep what each sends in order:
+// From the network, which must tell who sent it. It may lose a message, or bring it late:
 deck.receive(player, JSON.parse(text));
 ```
 

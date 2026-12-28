@@ -34,6 +34,8 @@ import { Shuffle } from './shuffle.js';
  * @property {any[][]} said
  * @property {(import('./mailbox.js').SavedMailbox<Message> | undefined)[]} mail
  * @property {string | null} broken
+ * @property {string} life Of this deck: another one, for the same player, has another.
+ * @property {number} version Raised with every change.
  */
 
 /** @typedef {{ format: number, id: string, cards: number, players: number, me: Player } & Progress} Saved With our secrets: only for the player's own device. */
@@ -49,6 +51,8 @@ const none = (players) => ({
   said: Array.from({ length: players }, () => []),
   mail: Array(players).fill(undefined),
   broken: null,
+  life: [...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, '0')).join(''),
+  version: 0,
 });
 
 /** Why a deck is broken when another player says so, and we did not find out ourselves. */
@@ -82,6 +86,8 @@ export class SecretDeck {
   #said;
   /** @type {string | null} */
   #broken;
+  /** @readonly */ #life;
+  #version;
   /** @type {Promise<void> | null} */
   #working = null;
 
@@ -95,7 +101,7 @@ export class SecretDeck {
    */
   constructor(id, cards, players, me, onChange = () => {}, progress) {
     if (![cards, players, me].every(Number.isInteger) || !(players >= 2 && cards >= 2 && me >= 0 && me < players)) throw new Error('not a possible deck');
-    const { shuffle, keys, given, seen, said, mail, broken } = progress ?? none(players);
+    const { shuffle, keys, given, seen, said, mail, broken, life, version } = progress ?? none(players);
     this.#id = id;
     this.#cards = cards;
     this.#players = players;
@@ -108,6 +114,8 @@ export class SecretDeck {
     this.#said = said;
     this.#mail = mail.map((each) => new Mailbox(each));
     this.#broken = broken;
+    this.#life = life;
+    this.#version = version;
     this.#work();
   }
 
@@ -137,6 +145,8 @@ export class SecretDeck {
       said: this.#said,
       mail: this.#mail.map((each) => each.toJSON()),
       broken: this.#broken,
+      life: this.#life,
+      version: this.#version,
     };
   }
 
@@ -190,7 +200,7 @@ export class SecretDeck {
       changed = true;
     }
     this.#work();
-    if (changed) this.#onChange();
+    if (changed) this.#changed();
   }
 
   /**
@@ -202,7 +212,7 @@ export class SecretDeck {
     if (this.#broken !== null) throw new Error('the deck is broken');
     this.#said[this.#me].push(data);
     this.#tellAll({ said: data });
-    this.#onChange();
+    this.#changed();
   }
 
   /**
@@ -225,7 +235,7 @@ export class SecretDeck {
    * @returns {Outgoing}
    */
   outgoing(player) {
-    return { format: FORMAT, id: this.#id, ...this.#mail[player].letter(this.#broken) };
+    return { format: FORMAT, id: this.#id, ...this.#mail[player].letter({ life: this.#life, version: this.#version, broken: this.#broken }) };
   }
 
   /**
@@ -249,7 +259,7 @@ export class SecretDeck {
       this.#break(error);
     }
     this.#work();
-    this.#onChange();
+    this.#changed();
   }
 
   /** Settles once there is nothing to do until more is received. */
@@ -316,10 +326,16 @@ export class SecretDeck {
     })();
   }
 
-  /** Calls onChange where nobody would get its errors. They are of the page, not of the deck. */
+  /** For each change to be saved, and its letters told from older ones. */
+  #changed() {
+    this.#version++;
+    this.#onChange();
+  }
+
+  /** Calls #changed() where nobody would get the errors of onChange. They are of the page, not of the deck. */
   #report() {
     try {
-      this.#onChange();
+      this.#changed();
     } catch (error) {
       // For it to be told as any other error that nobody handles.
       Promise.reject(error);

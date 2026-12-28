@@ -91,6 +91,28 @@ test('goes on after all reload at any moment, and after messages are lost', asyn
   assert.deepEqual(decks.map((deck) => deck.broken), [null, null, null]);
 });
 
+test('goes on when a letter comes late, after a newer one, or again', async () => {
+  const decks = table(2);
+  const [ana, bob] = decks;
+  await talk(decks);
+  ana.announce('first');
+  bob.receive(0, copy(ana.outgoing(1)));
+  const older = copy(bob.outgoing(0));
+  ana.announce('second');
+  bob.receive(0, copy(ana.outgoing(1)));
+  bob.announce('third');
+  const newer = copy(bob.outgoing(0));
+  ana.receive(1, newer);
+  ana.receive(1, older);
+  ana.receive(1, newer);
+  await talk(decks);
+  assert.deepEqual(decks.map((deck) => deck.broken), [null, null]);
+  assert.deepEqual([ana.saidBy(1), bob.saidBy(0)], [['third'], ['first', 'second']]);
+  for (const deck of decks) for (const place of places()) deck.reveal(place, 'all');
+  await talk(decks);
+  assert.deepEqual([...seenBy(ana)].sort(), places());
+});
+
 test('lets the page go on while it works', async () => {
   const decks = table(4, 40);
   let longest = 0;
@@ -157,7 +179,7 @@ test('ignores other decks and unknown players', async () => {
   const [ana] = table(2);
   await ana.idle();
   const before = JSON.stringify(ana);
-  for (const [from, data] of [[1, null], [1, { id: 'other', broken: 'x' }], [0, { id: 'deck' }], [5, { id: 'deck' }], [1, { format: 1, id: 'other' }]]) ana.receive(from, data);
+  for (const [from, data] of [[1, null], [1, { ...copy(ana.outgoing(1)), id: 'other' }], [1, { id: 'other', broken: 'x' }], [0, { id: 'deck' }], [5, { id: 'deck' }], [1, { format: 1, id: 'other' }]]) ana.receive(from, data);
   assert.equal(JSON.stringify(ana), before);
 });
 
@@ -179,9 +201,10 @@ test('breaks, for all, with whatever is not allowed', async () => {
   };
   await Promise.all(Object.entries(wrong).map(async ([name, message]) => {
     const decks = saved.map((each) => SecretDeck.fromJSON(copy(each)));
-    const { have } = saved[1].mail[0];
-    const ana = saved[0].mail[1];
-    decks[0].receive(1, { format: saved[1].format, id: 'deck', have, from: ana.have, messages: [message], broken: null });
+    // From Bob, as if it were his next letter.
+    const letter = { ...copy(decks[1].outgoing(0)), version: saved[1].version + 1, from: saved[0].mail[1].have, messages: [message] };
+    decks[0].receive(1, letter);
+    assert.notEqual(decks[0].broken, 'not a letter', name);
     await talk(decks);
     assert.ok(decks.every((deck) => deck.broken !== null), name);
     assert.throws(() => decks[0].reveal(0, 1), /broken/);
