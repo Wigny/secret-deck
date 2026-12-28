@@ -42,7 +42,7 @@ They start to shuffle at once. Then:
 | `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
 | `deck.finish()` | Reveals every card to all, as far as it depends on us. Nothing can be announced after. |
 | `deck.verified` | Whether all have finished, every card has been seen, each once, and all were told the same. |
-| `deck.awaited` | Who has yet to finish, or to reveal every card that we have not seen. |
+| `deck.awaited` | Who has yet to finish, to reveal every card that we have not seen, or to tell their hash of what was announced. |
 | `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
 | `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, `OTHER_VERSION` when a player has another version of this library, as all must then reload, and `TOLD_APART` when players were told different things. |
 | `deck.waiting` | Who to send something. Look again when someone reconnects. |

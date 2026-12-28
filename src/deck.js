@@ -282,10 +282,13 @@ export class SecretDeck {
     return this.#broken === null && Object.keys(this.#seen).length === this.#cards && digest !== undefined && this.#others.every((player) => this.#digests[player] === digest);
   }
 
-  /** @returns {Player[]} Who has yet to finish, or to reveal all the cards that we have not seen. */
+  /** @returns {Player[]} Who has yet to finish, to reveal all the cards that we have not seen, or, once all finished, to tell their hash of what was announced. */
   get awaited() {
     const unseen = [...Array(this.#cards).keys()].filter((place) => !(place in this.#seen));
-    return this.#others.filter((player) => !this.#done.includes(player) || unseen.some((place) => !(player in (this.#keys[place] ?? {}))));
+    const allDone = this.#done.length === this.#players;
+    return this.#others.filter(
+      (player) => !this.#done.includes(player) || unseen.some((place) => !(player in (this.#keys[place] ?? {}))) || (allDone && !(player in this.#digests)),
+    );
   }
 
   /**

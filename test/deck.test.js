@@ -129,6 +129,22 @@ test('finishes at once, saving and sending only once', async () => {
   assert.deepEqual([...seenBy(decks[0])].sort(), places());
 });
 
+test('awaits whoever does not tell their hash of what was announced', async () => {
+  const decks = table(3);
+  await talk(decks);
+  for (const deck of decks) deck.finish();
+  // Cris never sends hers.
+  for (let i = 0; i < 10; i++) {
+    await Promise.all(decks.map((deck) => deck.idle()));
+    for (const [from, deck] of decks.entries())
+      for (const to of deck.waiting) {
+        const data = copy(deck.outgoing(to));
+        if (from !== 2 || !data.messages.some((message) => 'digest' in message)) decks[to].receive(from, data);
+      }
+  }
+  assert.deepEqual([decks[0].verified, decks[0].broken, decks[0].awaited], [false, null, [2]]);
+});
+
 test('revealing again sends nothing', async () => {
   const decks = table(2);
   await talk(decks);
