@@ -44,7 +44,7 @@ They start to shuffle at once. Then:
 | `deck.verified` | Whether all have finished, every card has been seen, each once, and all were told the same. |
 | `deck.awaited` | Who has yet to finish, to reveal every card that we have not seen, or to tell their hash of what was announced. |
 | `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
-| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, `OTHER_VERSION` when a player has another version of this library, as all must then reload, and `TOLD_APART` when players were told different things. |
+| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, `OTHER_VERSION` when a player has another version of this library, as all must then reload, `TOLD_APART` when players were told different things, and `SENT_APART` when they were sent different decks while shuffling. |
 | `deck.waiting` | Who to send something. Look again when someone reconnects. |
 | `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. It throws `OTHER_VERSION` for a deck that another version saved. |
 
@@ -72,7 +72,7 @@ and never because someone asks.
   what was announced to only some of the others breaks their decks, while the others'
   are verified. The game may then ask the players whether they all have the same result.
 - Always say who cheated. It does when a player sends a wrong key, but not when a card
-  is twice in the deck, or when players were told different things.
+  is twice in the deck, or when players were sent or told different things.
 
 ## How long it takes
 

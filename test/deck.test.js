@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { OTHER_VERSION, SecretDeck, TOLD_APART } from '../src/deck.js';
-import { ORDER, cardsOf, fromHex, hex, keyOf, makeLock, readPoint, shuffled, turn } from '../src/locks.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { OTHER_VERSION, SENT_APART, SecretDeck, TOLD, TOLD_APART } from '../src/deck.js';
+import { ORDER, cardsOf, commitTo, fromHex, hex, keyOf, makeLock, readPoint, shuffled, turn } from '../src/locks.js';
 
 const CARDS = 8;
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -346,18 +348,6 @@ test('takes only whole decks of different cards', async () => {
   }
 });
 
-test('finds out a deck that is not the same for all, once a changed card is seen', async () => {
-  const decks = table(3);
-  // Cris, the last to shuffle, sends Bob two cards in each other's place.
-  await talk(decks, (data, from, to) => {
-    for (const message of data.messages) if (from === 2 && to === 1 && message.step === 6) message.deck.unshift(message.deck.splice(1, 1)[0]);
-    return data;
-  });
-  for (const deck of decks) deck.reveal(0, 'all');
-  await talk(decks);
-  assert.ok(decks.every((deck) => deck.broken !== null));
-});
-
 test('finds out a card put twice in the deck, disguised, once both are seen', async () => {
   const decks = table(2);
   // Ana makes the first card the double of the second one, so that it does not look the same.
@@ -380,10 +370,21 @@ test('the last to shuffle cannot choose their cards, nor make up a key for them'
     const lock = makeLock();
     /** The keys of the others to each of those places, as they give them to the cheater. */
     const given = chosen.map(() => ({}));
+    const commits = [];
+    let real;
+    let deck;
+    const ledger = (shuffled) => bytesToHex(sha256(utf8ToBytes(JSON.stringify([commits, shuffled]))));
     const cheat = (data, from, to) => {
       for (const message of data.messages) {
+        if ('commit' in message) commits[from] = message.commit;
         // Cards of their choice in their places, with a lock that only they know.
-        if (from === cheater && message.step === 2 * players) for (const [place, card] of chosen.entries()) message.deck[place] = turn(cardsOf(40)[card], lock).toHex();
+        if (from === cheater && message.step === 2 * players) {
+          real ??= [...message.deck];
+          for (const [place, card] of chosen.entries()) message.deck[place] = turn(cardsOf(40)[card], lock).toHex();
+          deck = message.deck;
+        }
+        // The same deck for all, so that all agree on it, and the cheater's own copy, which is the honest code, sees no harm.
+        if ('ledger' in message) message.ledger = ledger(to === cheater ? real : deck);
         if (to === cheater && message.place < chosen.length) for (const [owner, key] of message.keys) given[message.place][owner] = fromHex(key);
         // And then a key that leaves only that lock to take off.
         if (from === cheater && message.place < chosen.length) message.keys = [[cheater, hex(keyOf(Object.values(given[message.place]).reduce((all, key) => (all * key) % ORDER, lock)))]];
@@ -400,6 +401,24 @@ test('the last to shuffle cannot choose their cards, nor make up a key for them'
       assert.equal(deck.broken, `player ${cheater} sent a wrong key`);
     }
   }));
+});
+
+test('the last to shuffle cannot send different commitments, or decks, to different players', async () => {
+  for (const cheat of ['commitment', 'deck']) {
+    const decks = table(3);
+    // Cris sends Bob something else.
+    await talk(decks, (data, from, to) => {
+      for (const message of data.messages)
+        if (from === 2 && to === 1) {
+          if (cheat === 'commitment' && 'commit' in message) message.commit[0] = commitTo(makeLock()).toHex();
+          if (cheat === 'deck' && message.step === 6) message.deck.unshift(message.deck.splice(1, 1)[0]);
+        }
+      return data;
+    });
+    // Some may be told before they find out.
+    assert.ok(decks.every((deck) => [SENT_APART, TOLD].includes(deck.broken)) && decks.some((deck) => deck.broken === SENT_APART), cheat);
+    assert.throws(() => decks[0].reveal(0, 1), /broken/);
+  }
 });
 
 test('a locked card tells nothing by how it is written: there is only one way', () => {

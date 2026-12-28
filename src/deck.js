@@ -22,8 +22,9 @@ import { Shuffle } from './shuffle.js';
 /**
  * A step of the shuffle; the commitments to a player's lock on each place, told first; the
  * keys to a place, each with whose it is; something of the game; that the player has
- * finished, and announces nothing more; or, once all have, a hash of all they announced.
- * @typedef {import('./shuffle.js').Step | { commit: Hex[] } | { place: Place, keys: [Player, Hex][] } | { said: any } | { done: true } | { digest: Hex }} Message
+ * finished, and announces nothing more; once all have, a hash of all they announced; or,
+ * once all shuffled, a hash of all the commitments and of the shuffled deck.
+ * @typedef {import('./shuffle.js').Step | { commit: Hex[] } | { place: Place, keys: [Player, Hex][] } | { said: any } | { done: true } | { digest: Hex } | { ledger: Hex }} Message
  */
 
 /** @typedef {{ format: number, id: string } & import('./mailbox.js').Letter<Message>} Outgoing What to send to another player, as JSON. */
@@ -41,6 +42,7 @@ import { Shuffle } from './shuffle.js';
  * @property {any[][]} said
  * @property {Player[]} done Who has finished, us included.
  * @property {Record<Player, Hex>} digests Of all that was announced, as each player has it, us included.
+ * @property {Record<Player, Hex>} ledgers Of all the commitments and the shuffled deck, as each player has them, us included.
  * @property {(import('./mailbox.js').SavedMailbox<Message> | undefined)[]} mail
  * @property {string | null} broken
  * @property {string} life Of this deck: another one, for the same player, has another.
@@ -63,6 +65,7 @@ const none = (players) => ({
   said: Array.from({ length: players }, () => []),
   done: [],
   digests: {},
+  ledgers: {},
   mail: Array(players).fill(undefined),
   broken: null,
   life: [...crypto.getRandomValues(new Uint8Array(8))].map((byte) => byte.toString(16).padStart(2, '0')).join(''),
@@ -81,8 +84,14 @@ export const OTHER_VERSION = 'a player has another version of secret-deck';
 /** Why a deck is broken when players were told different things: one of them lied, but who is not known. */
 export const TOLD_APART = 'players were told different things';
 
+/** Why a deck is broken when players were sent different commitments or decks while shuffling: one of them lied, but who is not known. */
+export const SENT_APART = 'players were sent different decks';
+
+/** @param {unknown} data */
+const hash = (data) => bytesToHex(sha256(utf8ToBytes(JSON.stringify(data))));
+
 /** Of what is saved and sent. It is raised whenever either changes. */
-const FORMAT = 2;
+const FORMAT = 3;
 
 export class SecretDeck {
   /** @readonly */ #id;
@@ -110,6 +119,8 @@ export class SecretDeck {
   #done;
   /** @type {Record<Player, Hex>} */
   #digests;
+  /** @type {Record<Player, Hex>} */
+  #ledgers;
   /** @type {string | null} */
   #broken;
   /** @readonly */ #life;
@@ -127,7 +138,7 @@ export class SecretDeck {
    */
   constructor(id, cards, players, me, onChange = () => {}, progress) {
     if (![cards, players, me].every(Number.isInteger) || !(players >= 2 && cards >= 2 && me >= 0 && me < players)) throw new Error('not a possible deck');
-    const { shuffle, commits, committed, keys, senders, given, seen, said, done, digests, mail, broken, life, version } = progress ?? none(players);
+    const { shuffle, commits, committed, keys, senders, given, seen, said, done, digests, ledgers, mail, broken, life, version } = progress ?? none(players);
     this.#id = id;
     this.#cards = cards;
     this.#players = players;
@@ -143,6 +154,7 @@ export class SecretDeck {
     this.#said = said;
     this.#done = done;
     this.#digests = digests;
+    this.#ledgers = ledgers;
     this.#mail = mail.map((each) => new Mailbox(each));
     this.#broken = broken;
     this.#life = life;
@@ -179,6 +191,7 @@ export class SecretDeck {
       said: this.#said,
       done: this.#done,
       digests: this.#digests,
+      ledgers: this.#ledgers,
       mail: this.#mail.map((each) => each.toJSON()),
       broken: this.#broken,
       life: this.#life,
@@ -190,9 +203,10 @@ export class SecretDeck {
     return this.#id;
   }
 
-  /** Whether all have shuffled, and committed to their locks, so that cards can be revealed. */
+  /** Whether all have shuffled, committed to their locks, and agree on what they were sent, so that cards can be revealed. */
   get ready() {
-    return this.#shuffle.done !== null && this.#others.every((player) => player in this.#commits);
+    const ledger = this.#ledgers[this.#me];
+    return ledger !== undefined && this.#others.every((player) => this.#ledgers[player] === ledger);
   }
 
   /** @returns {string | null} Why nobody can go on, if so: someone cheated, or lost what they had. */
@@ -413,6 +427,11 @@ export class SecretDeck {
       if (this.#done.includes(player)) throw new Error('finished twice');
       return void this.#done.push(player);
     }
+    if ('ledger' in message) {
+      if (player in this.#ledgers) throw new Error('not theirs to tell now');
+      this.#ledgers[player] = String(message.ledger);
+      return this.#compareLedgers();
+    }
     if ('digest' in message) {
       if (!this.#done.includes(player) || player in this.#digests) throw new Error('not theirs to tell now');
       this.#digests[player] = String(message.digest);
@@ -474,6 +493,7 @@ export class SecretDeck {
     const shuffle = this.#shuffle;
     // Before anything else, for nobody to make up a key once they know the others'.
     if (!this.#committed) return this.#commit();
+    if (shuffle.done && this.#others.every((player) => player in this.#commits) && !(this.#me in this.#ledgers)) return this.#ledger();
     if (this.#done.length === this.#players && !(this.#me in this.#digests)) return this.#digest();
     if (shuffle.isDue) return shuffle.work((step) => this.#pass(step));
     if (!this.ready || !shuffle.done) return null;
@@ -485,13 +505,29 @@ export class SecretDeck {
   }
 
   async #commit() {
-    this.#tellAll({ commit: await this.#shuffle.commitments() });
+    const commit = await this.#shuffle.commitments();
+    this.#commits[this.#me] = commit;
+    this.#tellAll({ commit });
     this.#committed = true;
+  }
+
+  /** Tells the others all that we were sent while shuffling, for all to know that it was the same. */
+  async #ledger() {
+    const { deck } = /** @type {NonNullable<Shuffle['done']>} */ (this.#shuffle.done);
+    this.#ledgers[this.#me] = hash([[...Array(this.#players).keys()].map((player) => this.#commits[player]), deck]);
+    this.#tellAll({ ledger: this.#ledgers[this.#me] });
+    this.#compareLedgers();
+  }
+
+  /** @throws {Error} If others were sent something else. */
+  #compareLedgers() {
+    const ledger = this.#ledgers[this.#me];
+    if (ledger !== undefined && Object.values(this.#ledgers).some((each) => each !== ledger)) throw new Error(SENT_APART);
   }
 
   /** Tells the others all that we were told, once nothing more can be. */
   async #digest() {
-    const digest = bytesToHex(sha256(utf8ToBytes(JSON.stringify(this.#said))));
+    const digest = hash(this.#said);
     this.#digests[this.#me] = digest;
     this.#tellAll({ digest });
     this.#compare();
