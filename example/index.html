@@ -1,0 +1,15 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Higher or lower, with secret-deck</title>
+<p>Two players, each on their own page. Play for both. Reload for a new game.</p>
+
+<script type="module">
+  // Each player is in player.html: here they are only put side by side.
+  const game = crypto.randomUUID();
+  for (const me of [0, 1]) {
+    const frame = document.createElement('iframe');
+    frame.title = `Player ${me}`;
+    frame.src = `player.html?game=${game}&me=${me}`;
+    document.body.append(frame);
+  }
+</script>

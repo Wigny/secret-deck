@@ -19,98 +19,17 @@ after a reload.
 
 Every player has a `SecretDeck` of the same `id`, and sends the others what it has for them.
 
-This is a whole game for two: each gets a card, guesses whether it is higher or lower than the
-other's, and then both show them. The players are two tabs of one browser, which talk over a
-[`BroadcastChannel`](https://developer.mozilla.org/docs/Web/API/BroadcastChannel), so there
-is no server to set up, nor anything to install.
+**[Try it, and change it, in your browser](https://stackblitz.com/github/wigny/secret-deck/tree/main/example?file=player.html)**:
+a whole game for two, where each gets a card, guesses whether it is higher or lower than the
+other's, and then both show them. All of it is in [`example/player.html`](example/player.html).
+The players are two pages side by side, which talk over a
+[`BroadcastChannel`](https://developer.mozilla.org/docs/Web/API/BroadcastChannel), with no server.
 
-Save this as `game.html` and open it in two tabs, with `?game=1&me=0` at the end of the address
-in one, and `?game=1&me=1` in the other. For a new game, change the `1` of `game` in both.
-Do so after a reload too, as this example does not save the deck.
+For your own game, run `npm install github:wigny/secret-deck`, and import `SecretDeck` from
+`'secret-deck'`.
 
-```html
-<!doctype html>
-<p id="status"></p>
-<button>higher</button> <button>lower</button>
-
-<!-- Where the browser gets the library, and what it uses. -->
-<script type="importmap">
-  {
-    "imports": {
-      "secret-deck": "https://cdn.jsdelivr.net/gh/wigny/secret-deck@9c5106e07032f348fd5fd13dc84fd425ce2a73a0/src/deck.js",
-      "@noble/curves/": "https://cdn.jsdelivr.net/npm/@noble/curves@2.5.2/",
-      "@noble/hashes/": "https://cdn.jsdelivr.net/npm/@noble/hashes@2.5.1/"
-    }
-  }
-</script>
-
-<script type="module">
-  import { SecretDeck } from 'secret-deck';
-
-  const url = new URLSearchParams(location.search);
-  const id = `game-${url.get('game')}`; // the same for both, and never used again
-  const me = Number(url.get('me')); // 0 or 1
-  const other = 1 - me;
-
-  // 1. Start a deck of 52 cards for 2 players.
-  const deck = new SecretDeck(id, 52, 2, me, onChange);
-
-  // 2. Connect it to the network.
-  const channel = new BroadcastChannel(id);
-  channel.onmessage = ({ data }) => {
-    if (data.to === me) deck.receive(data.from, JSON.parse(data.text));
-  };
-  function send() {
-    for (const to of deck.waiting) channel.postMessage({ from: me, to, text: JSON.stringify(deck.outgoing(to)) });
-  }
-
-  // 3. Whenever something changes: send, play and show.
-  function onChange() {
-    send();
-    play();
-    show();
-  }
-
-  // 4. The rules. Player 0 gets the card in place 0, and player 1 the one in place 1.
-  // Revealing or finishing again changes nothing, so there is no need to remember what was done.
-  function play() {
-    if (deck.broken || !deck.ready) return;
-    deck.reveal(other, other); // deal the other player their card, which we do not see
-    if (deck.saidBy(me).length === 0 || deck.saidBy(other).length === 0) return;
-    deck.reveal(me, 'all'); // both have guessed: show our card
-    if (deck.cardAt(me) !== null && deck.cardAt(other) !== null) deck.finish(); // the game is over
-  }
-
-  // 5. Tell the other player our move.
-  const buttons = document.querySelectorAll('button');
-  for (const button of buttons) button.onclick = () => deck.announce(button.textContent);
-
-  // 6. What the player sees.
-  function show() {
-    const mine = deck.cardAt(me);
-    const theirs = deck.cardAt(other);
-    const [guess] = deck.saidBy(me);
-    for (const button of buttons) button.disabled = deck.broken !== null || mine === null || guess !== undefined;
-
-    let text;
-    if (deck.broken) text = `Nobody can go on: ${deck.broken}`;
-    else if (!deck.ready) text = 'Shuffling...';
-    else if (mine === null) text = 'Dealing...';
-    else if (guess === undefined) text = `You have ${mine}. Is it higher or lower than the other card?`;
-    else if (theirs === null) text = `You have ${mine}, and said ${guess}. Waiting for the other player...`;
-    else if (!deck.verified) text = `Checking that nobody cheated. Waiting for: ${deck.awaited.join(', ') || 'nobody'}`;
-    else text = `${mine} against ${theirs}: you were ${(guess === 'higher') === (mine > theirs) ? 'right' : 'wrong'}!`;
-    document.querySelector('#status').textContent = text;
-  }
-  show();
-</script>
-```
-
-With a bundler, such as Vite, leave the import map out, and run
-`npm install github:wigny/secret-deck` instead.
-
-In a real game, send the same text over a WebSocket or WebRTC instead, in step 2. There the
-network must tell who a message is from, while here the tabs just say it. It may lose
+In a real game, send the same text over a WebSocket or WebRTC instead, in its step 2. There the
+network must tell who a message is from, while here the pages just say it. It may lose
 a message, or bring it late: call `send()` again now and then, and when someone reconnects.
 And save the deck, for a player to go on after a reload: see `fromJSON` below.
 
