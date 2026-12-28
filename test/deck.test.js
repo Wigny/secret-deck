@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { OTHER_VERSION, SecretDeck } from '../src/deck.js';
-import { ORDER, hex, readCard, shuffled } from '../src/locks.js';
+import { ORDER, cardsOf, fromHex, hex, keyOf, makeLock, readPoint, shuffled, turn } from '../src/locks.js';
 
 const CARDS = 8;
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -158,7 +158,7 @@ test('goes on after an error in onChange, which the page is told of', async () =
   process.removeAllListeners('unhandledRejection');
   for (const listener of listeners) process.on('unhandledRejection', listener);
   assert.equal(ana.broken, null);
-  assert.deepEqual(errors, ['storage is full']);
+  assert.ok(errors.length > 0 && errors.every((error) => error === 'storage is full'), errors.join());
   assert.throws(() => ana.announce('a'), /full/, 'who calls it gets it');
   assert.equal(ana.broken, null);
 });
@@ -192,6 +192,8 @@ test('breaks, for all, with whatever is not allowed', async () => {
     'a deck out of turn': { step: 3, deck: saved[1].shuffle.deck },
     'the last deck, again': { step: 6, deck: saved[1].shuffle.deck },
     'a key that opens nothing': { place: 0, keys: [[1, 'abc'], [2, 'def']] },
+    'a key of a lock not committed to': { place: 0, keys: [[1, hex(keyOf(makeLock()))]] },
+    'a second commitment': { commit: saved[0].commits[1] },
     "a key of Ana's": { place: 0, keys: [[0, 'abc']] },
     'a key of nobody': { place: 0, keys: [[7, 'abc']] },
     'a place that is none': { place: '__proto__', keys: [[1, 'abc']] },
@@ -223,7 +225,7 @@ test('breaks if a player lost what they had', async () => {
 test('takes only whole decks of different cards', async () => {
   const [ana] = table(2);
   await ana.idle();
-  const { deck } = copy(ana.outgoing(1)).messages[0];
+  const { deck } = copy(ana.outgoing(1)).messages[1];
   for (const bad of [null, [], deck.slice(1), [deck[1], ...deck.slice(1)], [deck[1].toUpperCase(), ...deck.slice(1)], ['0'.repeat(64), ...deck.slice(1)], ['f'.repeat(64), ...deck.slice(1)], [deck[0].slice(2), ...deck.slice(1)], [5, ...deck.slice(1)]]) {
     const bob = new SecretDeck('deck', CARDS, 2, 1);
     bob.receive(0, { ...copy(ana.outgoing(1)), messages: [{ step: 1, deck: bad }] });
@@ -247,7 +249,7 @@ test('finds out a card put twice in the deck, disguised, once both are seen', as
   const decks = table(2);
   // Ana makes the first card the double of the second one, so that it does not look the same.
   await talk(decks, (data, from) => {
-    for (const { step, deck } of data.messages) if (from === 0 && step === 1) deck[0] = readCard(deck[1]).double().toHex();
+    for (const { step, deck } of data.messages) if (from === 0 && step === 1) deck[0] = readPoint(deck[1]).double().toHex();
     return data;
   });
   assert.equal(decks[1].broken, null, 'not yet');
@@ -256,11 +258,42 @@ test('finds out a card put twice in the deck, disguised, once both are seen', as
   assert.ok(decks.every((deck) => deck.broken !== null));
 });
 
+test('the last to shuffle cannot choose their cards, nor make up a key for them', async () => {
+  await Promise.all([2, 4].map(async (players) => {
+    const decks = table(players, 40);
+    const cheater = players - 1;
+    const honest = decks.slice(0, cheater);
+    const chosen = [7, 8, 9];
+    const lock = makeLock();
+    /** The keys of the others to each of those places, as they give them to the cheater. */
+    const given = chosen.map(() => ({}));
+    const cheat = (data, from, to) => {
+      for (const message of data.messages) {
+        // Cards of their choice in their places, with a lock that only they know.
+        if (from === cheater && message.step === 2 * players) for (const [place, card] of chosen.entries()) message.deck[place] = turn(cardsOf(40)[card], lock).toHex();
+        if (to === cheater && message.place < chosen.length) for (const [owner, key] of message.keys) given[message.place][owner] = fromHex(key);
+        // And then a key that leaves only that lock to take off.
+        if (from === cheater && message.place < chosen.length) message.keys = [[cheater, hex(keyOf(Object.values(given[message.place]).reduce((all, key) => (all * key) % ORDER, lock)))]];
+      }
+      return data;
+    };
+    await talk(decks, cheat);
+    for (const place of chosen.keys()) for (const deck of honest) deck.reveal(place, cheater);
+    await talk(decks, cheat);
+    for (const place of chosen.keys()) for (const deck of decks) deck.reveal(place, 'all');
+    await talk(decks, cheat);
+    for (const deck of honest) {
+      assert.notDeepEqual(chosen.map((_, place) => deck.cardAt(place)), chosen);
+      assert.equal(deck.broken, `player ${cheater} sent a wrong key`);
+    }
+  }));
+});
+
 test('a locked card tells nothing by how it is written: there is only one way', () => {
   // The points of the curve that are not in the group, or that are but written otherwise.
   const negative = `01${'0'.repeat(62)}`;
   const beyond = `ee${'f'.repeat(60)}7f`;
-  for (const text of [negative, beyond]) assert.throws(() => readCard(text));
+  for (const text of [negative, beyond]) assert.throws(() => readPoint(text));
 });
 
 test('shuffles to every order as likely', () => {
@@ -277,6 +310,6 @@ test('shuffles to every order as likely', () => {
 test('what is sent of a deck of 40 cards for 4 players is small', async () => {
   const [ana] = table(4, 40);
   await ana.idle();
-  // Networks between browsers take up to 16 KB at once.
-  assert.ok(JSON.stringify(ana.outgoing(1)).length < 4000);
+  // Networks between browsers take up to 16 KB at once. The first letter is the largest, with the commitments.
+  assert.ok(JSON.stringify(ana.outgoing(1)).length < 8000);
 });

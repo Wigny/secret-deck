@@ -3,7 +3,7 @@
  * @file One player's part in the shuffle. In turn, each puts one lock on all cards and
  * shuffles them. In turn again, each changes it for a different lock on each card.
  */
-import { cardsOf, fromHex, hex, keyOf, makeLock, readCard, shuffled, turn } from './locks.js';
+import { cardsOf, commitTo, fromHex, hex, keyOf, makeLock, readPoint, shuffled, turn } from './locks.js';
 import { pause } from './pause.js';
 
 /** @typedef {import('./locks.js').Lock} Lock */
@@ -52,6 +52,16 @@ export class Shuffle {
     return { locks: this.#locks.map(hex), next: this.#next, input: this.#input, deck: this.#deck };
   }
 
+  /** @returns {Promise<Hex[]>} To our lock on each place. */
+  async commitments() {
+    const commitments = [];
+    for (const lock of this.#locks.slice(0, this.#cards)) {
+      commitments.push(commitTo(lock).toHex());
+      await pause();
+    }
+    return commitments;
+  }
+
   /** @returns {{ deck: Hex[], locks: Lock[] } | null} The shuffled deck and our lock on each place, once all is done. */
   get done() {
     return this.#deck && { deck: this.#deck, locks: this.#locks };
@@ -79,7 +89,7 @@ export class Shuffle {
     const last = step === 2 * this.#players;
     if (player !== (step - 1) % this.#players || (last ? this.#deck : step !== this.#next || this.#input)) throw new Error('not theirs to shuffle now');
     if (!Array.isArray(deck) || deck.length !== this.#cards) throw new Error('not a whole deck');
-    const read = deck.map((card) => readCard(card).toHex());
+    const read = deck.map((card) => readPoint(card).toHex());
     if (new Set(read).size !== this.#cards) throw new Error('a card is twice in the deck');
     if (last) this.#deck = read;
     else this.#input = read;
@@ -90,7 +100,7 @@ export class Shuffle {
    * @param {(step: Step) => void} send Called with what we did, at once when it is done, for both to be saved together.
    */
   async work(send) {
-    const from = this.#input ? this.#input.map(readCard) : cardsOf(this.#cards);
+    const from = this.#input ? this.#input.map(readPoint) : cardsOf(this.#cards);
     const whole = this.#locks[this.#cards];
     const first = this.#next < this.#players;
     const locked = [];

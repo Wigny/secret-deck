@@ -10,6 +10,11 @@
  *   them could tell them apart: the locked 1 and 2 add to the locked 3.
  * - The group has a prime order, and each point only one way to be written, so there is
  *   nothing of a card that a lock keeps.
+ *
+ * A player commits to a lock by telling it times a fixed point, the generator of the group.
+ * The key fits the commitment if it takes the lock off it again. Telling it gives away
+ * nothing: the commitment is no card, and as cards are hashed to points, nobody knows
+ * how many times the generator they are.
  */
 import { ristretto255, ristretto255_hasher } from '@noble/curves/ed25519.js';
 
@@ -34,6 +39,16 @@ export const makeLock = () => ristretto255_hasher.hashToScalar(crypto.getRandomV
 
 /** @param {Lock} lock */
 export const keyOf = (lock) => Numbers.inv(lock);
+
+/** @param {Lock} lock */
+export const commitTo = (lock) => Point.BASE.multiply(lock);
+
+/**
+ * @param {Card} commitment
+ * @param {bigint} key
+ * @returns {boolean} Whether the key is of the lock committed to.
+ */
+export const fits = (commitment, key) => commitment.multiply(key).equals(Point.BASE);
 
 /**
  * Puts a lock on a card or, with its key, takes it off.
@@ -83,15 +98,15 @@ export function cardsOf(count) {
 }
 
 /**
- * Reads a locked card that came from someone else.
+ * Reads a locked card, or a commitment, that came from someone else.
  * @param {unknown} text In hexadecimal.
  * @throws {Error} If it is not one.
  */
-export function readCard(text) {
-  if (typeof text !== 'string' || !/^[0-9a-f]{64}$/.test(text)) throw new Error('not a card');
-  const card = Point.fromHex(text);
-  if (card.is0()) throw new Error('not a card');
-  return card;
+export function readPoint(text) {
+  if (typeof text !== 'string' || !/^[0-9a-f]{64}$/.test(text)) throw new Error('not a point');
+  const point = Point.fromHex(text);
+  if (point.is0()) throw new Error('not a point');
+  return point;
 }
 
 /**

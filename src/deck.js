@@ -8,7 +8,7 @@
  * src/shuffle.js shuffles, and src/mailbox.js keeps what each player is to be sent. A card
  * then opens with the keys of all the players to its place, and to no other.
  */
-import { cardsOf, fromHex, hex, keyOf, readCard, readKey, turn } from './locks.js';
+import { cardsOf, fits, fromHex, hex, keyOf, readPoint, readKey, turn } from './locks.js';
 import { Mailbox } from './mailbox.js';
 import { pause } from './pause.js';
 import { Shuffle } from './shuffle.js';
@@ -18,8 +18,9 @@ import { Shuffle } from './shuffle.js';
 /** @typedef {number} Place Of a card in the shuffled deck, from 0. */
 
 /**
- * A step of the shuffle; the keys to a place, each with whose it is; or something of the game.
- * @typedef {import('./shuffle.js').Step | { place: Place, keys: [Player, Hex][] } | { said: any }} Message
+ * A step of the shuffle; the commitments to a player's lock on each place, told first; the
+ * keys to a place, each with whose it is; or something of the game.
+ * @typedef {import('./shuffle.js').Step | { commit: Hex[] } | { place: Place, keys: [Player, Hex][] } | { said: any }} Message
  */
 
 /** @typedef {{ format: number, id: string } & import('./mailbox.js').Letter<Message>} Outgoing What to send to another player, as JSON. */
@@ -28,7 +29,10 @@ import { Shuffle } from './shuffle.js';
  * How far a deck has got.
  * @typedef {object} Progress
  * @property {import('./shuffle.js').SavedShuffle} [shuffle]
+ * @property {Record<Player, Hex[]>} commits
+ * @property {boolean} committed Whether we told ours.
  * @property {Record<Place, Record<Player, Hex>>} keys
+ * @property {Record<Place, Record<Player, Player>>} senders
  * @property {Record<Place, Record<Player, Player[]>>} given
  * @property {Record<Place, number>} seen
  * @property {any[][]} said
@@ -45,7 +49,10 @@ import { Shuffle } from './shuffle.js';
  * @returns {Progress} Of a new deck.
  */
 const none = (players) => ({
+  commits: {},
+  committed: false,
   keys: {},
+  senders: {},
   given: {},
   seen: {},
   said: Array.from({ length: players }, () => []),
@@ -65,7 +72,7 @@ export const TOLD = 'another player found the deck broken';
 export const OTHER_VERSION = 'a player has another version of secret-deck';
 
 /** Of what is saved and sent. It is raised whenever either changes. */
-const FORMAT = 1;
+const FORMAT = 2;
 
 export class SecretDeck {
   /** @readonly */ #id;
@@ -74,10 +81,15 @@ export class SecretDeck {
   /** @readonly */ #me;
   #onChange;
   #shuffle;
+  /** @type {Record<Player, Hex[]>} Of the others, to their lock on each place. */
+  #commits;
+  #committed;
   /** @type {Mailbox<Message>[]} By player. Ours stays empty. */
   #mail;
   /** @type {Record<Place, Record<Player, Hex>>} The keys that we have, by whose they are. */
   #keys;
+  /** @type {Record<Place, Record<Player, Player>>} Who sent us each. */
+  #senders;
   /** @type {Record<Place, Record<Player, Player[]>>} Whose keys to a place each player had from us. */
   #given;
   /** @type {Record<Place, number>} The cards that we can see. */
@@ -101,14 +113,17 @@ export class SecretDeck {
    */
   constructor(id, cards, players, me, onChange = () => {}, progress) {
     if (![cards, players, me].every(Number.isInteger) || !(players >= 2 && cards >= 2 && me >= 0 && me < players)) throw new Error('not a possible deck');
-    const { shuffle, keys, given, seen, said, mail, broken, life, version } = progress ?? none(players);
+    const { shuffle, commits, committed, keys, senders, given, seen, said, mail, broken, life, version } = progress ?? none(players);
     this.#id = id;
     this.#cards = cards;
     this.#players = players;
     this.#me = me;
     this.#onChange = onChange;
     this.#shuffle = new Shuffle(cards, players, me, shuffle);
+    this.#commits = commits;
+    this.#committed = committed;
     this.#keys = keys;
+    this.#senders = senders;
     this.#given = given;
     this.#seen = seen;
     this.#said = said;
@@ -139,7 +154,10 @@ export class SecretDeck {
       players: this.#players,
       me: this.#me,
       shuffle: this.#shuffle.toJSON(),
+      commits: this.#commits,
+      committed: this.#committed,
       keys: this.#keys,
+      senders: this.#senders,
       given: this.#given,
       seen: this.#seen,
       said: this.#said,
@@ -154,9 +172,9 @@ export class SecretDeck {
     return this.#id;
   }
 
-  /** Whether all have shuffled, so that cards can be revealed. */
+  /** Whether all have shuffled, and committed to their locks, so that cards can be revealed. */
   get ready() {
-    return this.#shuffle.done !== null;
+    return this.#shuffle.done !== null && this.#others.every((player) => player in this.#commits);
   }
 
   /** @returns {string | null} Why nobody can go on, if so: someone cheated, or lost what they had. */
@@ -183,7 +201,7 @@ export class SecretDeck {
     const me = this.#me;
     const { done } = this.#shuffle;
     if (this.#broken !== null) throw new Error('the deck is broken');
-    if (!done) throw new Error('not shuffled yet');
+    if (!done || !this.ready) throw new Error('not shuffled yet');
     this.#check(place);
     const keys = (this.#keys[place] ??= {});
     keys[me] ??= hex(keyOf(done.locks[place]));
@@ -298,6 +316,13 @@ export class SecretDeck {
   #take(player, message) {
     if ('step' in message) return this.#shuffle.take(player, message);
     if ('said' in message) return void this.#said[player].push(message.said);
+    if ('commit' in message) {
+      const { commit } = message;
+      if (player in this.#commits || !Array.isArray(commit) || commit.length !== this.#cards) throw new Error('not a commitment');
+      // Each is read when it is used: all at once would hold up the page.
+      this.#commits[player] = commit.map(String);
+      return;
+    }
     const { place } = message;
     this.#check(place);
     for (const [owner, text] of message.keys) {
@@ -305,6 +330,8 @@ export class SecretDeck {
       const key = hex(readKey(text));
       const keys = (this.#keys[place] ??= {});
       if ((keys[owner] ??= key) !== key) throw new Error('two different keys to one place');
+      // It is checked before the card is opened: at once, many would hold up the page.
+      (this.#senders[place] ??= {})[owner] ??= player;
     }
   }
 
@@ -345,13 +372,20 @@ export class SecretDeck {
   /** @returns {Promise<void> | null} What is to be done now, if anything. */
   #job() {
     const shuffle = this.#shuffle;
+    // Before anything else, for nobody to make up a key once they know the others'.
+    if (!this.#committed) return this.#commit();
     if (shuffle.isDue) return shuffle.work((step) => this.#pass(step));
-    if (!shuffle.done) return null;
+    if (!this.ready || !shuffle.done) return null;
     const { deck, locks } = shuffle.done;
     const place = Object.keys(this.#keys)
       .map(Number)
       .find((each) => !(each in this.#seen) && this.#others.every((player) => player in this.#keys[each]));
-    return place === undefined ? null : this.#open(place, turn(readCard(deck[place]), keyOf(locks[place])));
+    return place === undefined ? null : this.#open(place, turn(readPoint(deck[place]), keyOf(locks[place])));
+  }
+
+  async #commit() {
+    this.#tellAll({ commit: await this.#shuffle.commitments() });
+    this.#committed = true;
   }
 
   /** @param {import('./shuffle.js').Step} step */
@@ -368,7 +402,10 @@ export class SecretDeck {
   async #open(place, card) {
     for (const player of this.#others) {
       await pause();
-      card = turn(card, fromHex(this.#keys[place][player]));
+      const key = fromHex(this.#keys[place][player]);
+      if (!fits(readPoint(this.#commits[player][place]), key)) throw new Error(`player ${this.#senders[place][player]} sent a wrong key`);
+      await pause();
+      card = turn(card, key);
     }
     const found = cardsOf(this.#cards).findIndex((each) => each.equals(card));
     if (found === -1) throw new Error('a key does not open its card');
