@@ -155,6 +155,16 @@ test('goes on when a letter comes late, after a newer one, or again', async () =
   assert.deepEqual([...seenBy(ana)].sort(), places());
 });
 
+test('sends nothing new for a letter that has nothing new', async () => {
+  const decks = table(2);
+  const [ana, bob] = decks;
+  await talk(decks);
+  const letter = copy(bob.outgoing(0));
+  const before = JSON.stringify(ana.outgoing(1));
+  ana.receive(1, letter);
+  assert.equal(JSON.stringify(ana.outgoing(1)), before);
+});
+
 test('lets the page go on while it works', async () => {
   const decks = table(4, 40);
   let longest = 0;

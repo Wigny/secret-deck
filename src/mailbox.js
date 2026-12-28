@@ -62,6 +62,11 @@ export class Mailbox {
     return { from: this.#from, messages: this.#messages, have: this.#have, owed: this.#owed, told: this.#told, life: this.#life, version: this.#version };
   }
 
+  /** @returns {string} What changes of what we send them when they tell us something. */
+  get sent() {
+    return `${this.#from} ${this.#have} ${this.#told}`;
+  }
+
   /** @param {Message} message */
   put(message) {
     this.#messages.push(message);

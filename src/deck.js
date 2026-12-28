@@ -44,7 +44,7 @@ import { Shuffle } from './shuffle.js';
  * @property {(import('./mailbox.js').SavedMailbox<Message> | undefined)[]} mail
  * @property {string | null} broken
  * @property {string} life Of this deck: another one, for the same player, has another.
- * @property {number} version Raised with every change.
+ * @property {number} version Raised whenever what we send changes.
  */
 
 /** @typedef {{ format: number, id: string, cards: number, players: number, me: Player } & Progress} Saved With our secrets: only for the player's own device. */
@@ -232,7 +232,7 @@ export class SecretDeck {
       const news = known.filter(([owner]) => owner !== player && !had.includes(owner) && (owner === me || place in this.#seen));
       if (news.length === 0) continue;
       had.push(...news.map(([owner]) => owner));
-      this.#mail[player].put({ place, keys: news });
+      this.#put(player, { place, keys: news });
       changed = true;
     }
     this.#work();
@@ -314,6 +314,7 @@ export class SecretDeck {
   receive(player, data) {
     if (data?.id !== this.#id || !this.#others.includes(player)) return;
     const mail = this.#mail[player];
+    const before = mail.sent;
     // 0.2 told it in the same way, so that we stop telling them.
     if (data.broken) mail.hearBroken(data.told === true);
     if (this.#broken !== null) return;
@@ -327,6 +328,7 @@ export class SecretDeck {
     } catch (error) {
       if (!verified) this.#break(error);
     }
+    if (mail.sent !== before) this.#version++;
     this.#work();
     this.#changed();
   }
@@ -343,12 +345,22 @@ export class SecretDeck {
 
   /** @param {Message} message */
   #tellAll(message) {
-    for (const player of this.#others) this.#mail[player].put(message);
+    for (const player of this.#others) this.#put(player, message);
+  }
+
+  /**
+   * @param {Player} player
+   * @param {Message} message
+   */
+  #put(player, message) {
+    this.#mail[player].put(message);
+    this.#version++;
   }
 
   /** @param {unknown} error */
   #break(error) {
     this.#broken = error instanceof Error ? error.message : String(error);
+    this.#version++;
   }
 
   /**
@@ -416,9 +428,7 @@ export class SecretDeck {
     })();
   }
 
-  /** For each change to be saved, and its letters told from older ones. */
   #changed() {
-    this.#version++;
     this.#onChange();
   }
 
@@ -470,7 +480,7 @@ export class SecretDeck {
   #pass(step) {
     const next = this.#shuffle.whose(step.step);
     if (next === null) this.#tellAll(step);
-    else this.#mail[next].put(step);
+    else this.#put(next, step);
   }
 
   /**
