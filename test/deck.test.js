@@ -98,6 +98,21 @@ test('finds out a player who announces different things to different players, on
   assert.deepEqual(decks.map((deck) => deck.broken), Array(3).fill(TOLD_APART));
 });
 
+test('announce what the others get, and only what can be sent', async () => {
+  const decks = table(2);
+  const [ana, bob] = decks;
+  await talk(decks);
+  const move = { card: 1 };
+  ana.announce(move);
+  // The game changes it after.
+  move.card = 2;
+  for (const nothing of [undefined, () => {}]) assert.throws(() => ana.announce(nothing), /JSON/);
+  for (const deck of decks) deck.finish();
+  await talk(decks);
+  assert.deepEqual([ana.saidBy(0), bob.saidBy(0)], [[{ card: 1 }], [{ card: 1 }]]);
+  assert.deepEqual(decks.map((deck) => deck.verified), [true, true]);
+});
+
 test('revealing again sends nothing', async () => {
   const decks = table(2);
   await talk(decks);

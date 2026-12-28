@@ -272,13 +272,17 @@ export class SecretDeck {
   /**
    * Tells all the others something of the game, such as a move. It can be done at any
    * time, and reaches them after all that we did before. The library does not look at it.
-   * @param {any} data To be sent as JSON.
+   * @param {any} data To be sent as JSON. What is kept is a copy, as the others get it.
+   * @throws {Error} If it cannot be sent as JSON, as undefined.
    */
   announce(data) {
     if (this.#broken !== null) throw new Error('the deck is broken');
     if (this.#done.includes(this.#me)) throw new Error('finished: nothing more can be announced');
-    this.#said[this.#me].push(data);
-    this.#tellAll({ said: data });
+    const text = JSON.stringify(data);
+    if (text === undefined) throw new Error('cannot be sent as JSON');
+    const said = JSON.parse(text);
+    this.#said[this.#me].push(said);
+    this.#tellAll({ said });
     this.#changed();
   }
 
