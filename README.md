@@ -22,16 +22,26 @@ Every player has a `SecretDeck` of the same `id`, and sends the others what it h
 This is a whole game for two: each gets a card, guesses whether it is higher or lower than the
 other's, and then both show them. The players are two tabs of one browser, which talk over a
 [`BroadcastChannel`](https://developer.mozilla.org/docs/Web/API/BroadcastChannel), so there
-is no server to set up.
+is no server to set up, nor anything to install.
 
-Install the library with `npm install github:wigny/secret-deck`, save this as `index.html`,
-run `npx vite`, and open `/?game=1&me=0` in one tab and `/?game=1&me=1` in another. For a new
-game, change the `1` of `game` in both.
+Save this as `game.html` and open it in two tabs, with `?game=1&me=0` at the end of the address
+in one, and `?game=1&me=1` in the other. For a new game, change the `1` of `game` in both.
 
 ```html
 <!doctype html>
 <p id="status"></p>
 <button>higher</button> <button>lower</button>
+
+<!-- Where the browser gets the library, and what it uses. -->
+<script type="importmap">
+  {
+    "imports": {
+      "secret-deck": "https://cdn.jsdelivr.net/gh/wigny/secret-deck@9c5106e07032f348fd5fd13dc84fd425ce2a73a0/src/deck.js",
+      "@noble/curves/": "https://cdn.jsdelivr.net/npm/@noble/curves@2.5.2/",
+      "@noble/hashes/": "https://cdn.jsdelivr.net/npm/@noble/hashes@2.5.1/"
+    }
+  }
+</script>
 
 <script type="module">
   import { SecretDeck } from 'secret-deck';
@@ -98,6 +108,9 @@ game, change the `1` of `game` in both.
   show();
 </script>
 ```
+
+With a bundler, such as Vite, leave the import map out, and run
+`npm install github:wigny/secret-deck` instead.
 
 In a real game, only step 2 changes: send the same text over a WebSocket or WebRTC. There the
 network must tell who a message is from, while here the tabs just say it, and each
