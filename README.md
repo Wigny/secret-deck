@@ -40,9 +40,9 @@ They start to shuffle at once. Then:
 | `deck.reveal(place, to)` | Lets a player, or `'all'`, see the card in a place. Everyone else must do the same for one to see it; who sees it can then show it alone. |
 | `deck.cardAt(place)` | The card there, from 0, or `null` while we cannot see it. |
 | `deck.announce(data)`, `deck.saidBy(player)` | Tells all the others something of the game, such as a move, and what each has told, in order. |
-| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so. |
+| `deck.broken` | Why nobody can go on, or `null`. It is `TOLD` when only another player says so, and `OTHER_VERSION` when a player has another version of this library: all must then reload. |
 | `deck.waiting` | Who to send something. Look again when someone reconnects. |
-| `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. |
+| `SecretDeck.fromJSON(saved, onChange)` | Goes on after a reload. It throws `OTHER_VERSION` for a deck that another version saved. |
 
 So, to deal a card to a player, all the others `reveal` it to them; to play it, they
 `reveal` it to all. Each decides on their own what to reveal, from the rules of the game,

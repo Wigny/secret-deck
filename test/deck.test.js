@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SecretDeck } from '../src/deck.js';
+import { OTHER_VERSION, SecretDeck } from '../src/deck.js';
 import { ORDER, hex, readCard, shuffled } from '../src/locks.js';
 
 const CARDS = 8;
@@ -141,11 +141,23 @@ test('goes on after an error in onChange, which the page is told of', async () =
   assert.equal(ana.broken, null);
 });
 
+test('tells apart a deck that another version saved or sent', async () => {
+  const decks = table(3);
+  await talk(decks);
+  // As 0.2 saved it.
+  const { format, ...old } = copy(decks[0]);
+  assert.throws(() => SecretDeck.fromJSON(old), (error) => error.message === OTHER_VERSION);
+  for (const deck of decks.slice(1)) deck.reveal(0, 'all');
+  // From Ana, who did not reload the page.
+  await talk(decks, (data, from) => (from === 0 ? { ...data, format: format + 1 } : data));
+  assert.deepEqual(decks.map((deck) => deck.broken), [OTHER_VERSION, OTHER_VERSION, OTHER_VERSION]);
+});
+
 test('ignores other decks and unknown players', async () => {
   const [ana] = table(2);
   await ana.idle();
   const before = JSON.stringify(ana);
-  for (const [from, data] of [[1, null], [1, { id: 'other', broken: 'x' }], [0, { id: 'deck' }], [5, { id: 'deck' }]]) ana.receive(from, data);
+  for (const [from, data] of [[1, null], [1, { id: 'other', broken: 'x' }], [0, { id: 'deck' }], [5, { id: 'deck' }], [1, { format: 1, id: 'other' }]]) ana.receive(from, data);
   assert.equal(JSON.stringify(ana), before);
 });
 
@@ -169,7 +181,7 @@ test('breaks, for all, with whatever is not allowed', async () => {
     const decks = saved.map((each) => SecretDeck.fromJSON(copy(each)));
     const { have } = saved[1].mail[0];
     const ana = saved[0].mail[1];
-    decks[0].receive(1, { id: 'deck', have, from: ana.have, messages: [message], broken: null });
+    decks[0].receive(1, { format: saved[1].format, id: 'deck', have, from: ana.have, messages: [message], broken: null });
     await talk(decks);
     assert.ok(decks.every((deck) => deck.broken !== null), name);
     assert.throws(() => decks[0].reveal(0, 1), /broken/);
@@ -191,7 +203,7 @@ test('takes only whole decks of different cards', async () => {
   const { deck } = copy(ana.outgoing(1)).messages[0];
   for (const bad of [null, [], deck.slice(1), [deck[1], ...deck.slice(1)], [deck[1].toUpperCase(), ...deck.slice(1)], ['0'.repeat(64), ...deck.slice(1)], ['f'.repeat(64), ...deck.slice(1)], [deck[0].slice(2), ...deck.slice(1)], [5, ...deck.slice(1)]]) {
     const bob = new SecretDeck('deck', CARDS, 2, 1);
-    bob.receive(0, { id: 'deck', have: 0, from: 0, messages: [{ step: 1, deck: bad }], broken: null });
+    bob.receive(0, { ...copy(ana.outgoing(1)), messages: [{ step: 1, deck: bad }] });
     assert.notEqual(bob.broken, null, JSON.stringify(bad)?.slice(0, 40));
   }
 });

@@ -22,7 +22,7 @@ import { Shuffle } from './shuffle.js';
  * @typedef {import('./shuffle.js').Step | { place: Place, keys: [Player, Hex][] } | { said: any }} Message
  */
 
-/** @typedef {{ id: string } & import('./mailbox.js').Letter<Message>} Outgoing What to send to another player, as JSON. */
+/** @typedef {{ format: number, id: string } & import('./mailbox.js').Letter<Message>} Outgoing What to send to another player, as JSON. */
 
 /**
  * How far a deck has got.
@@ -36,7 +36,7 @@ import { Shuffle } from './shuffle.js';
  * @property {string | null} broken
  */
 
-/** @typedef {{ id: string, cards: number, players: number, me: Player } & Progress} Saved With our secrets: only for the player's own device. */
+/** @typedef {{ format: number, id: string, cards: number, players: number, me: Player } & Progress} Saved With our secrets: only for the player's own device. */
 
 /**
  * @param {number} players
@@ -53,6 +53,15 @@ const none = (players) => ({
 
 /** Why a deck is broken when another player says so, and we did not find out ourselves. */
 export const TOLD = 'another player found the deck broken';
+
+/**
+ * Why a deck is broken when a player has another version of this library, as when they
+ * did not reload the page. Also what fromJSON() throws for a deck that another version saved.
+ */
+export const OTHER_VERSION = 'a player has another version of secret-deck';
+
+/** Of what is saved and sent. It is raised whenever either changes. */
+const FORMAT = 1;
 
 export class SecretDeck {
   /** @readonly */ #id;
@@ -106,14 +115,17 @@ export class SecretDeck {
    * Goes on with a deck kept as JSON.
    * @param {Saved} saved No longer to be used by who gives it.
    * @param {() => void} [onChange]
+   * @throws {Error} With the message OTHER_VERSION, if another version saved it.
    */
   static fromJSON(saved, onChange) {
+    if (saved?.format !== FORMAT) throw new Error(OTHER_VERSION);
     return new SecretDeck(saved.id, saved.cards, saved.players, saved.me, onChange, saved);
   }
 
   /** @returns {Saved} */
   toJSON() {
     return {
+      format: FORMAT,
       id: this.#id,
       cards: this.#cards,
       players: this.#players,
@@ -213,7 +225,7 @@ export class SecretDeck {
    * @returns {Outgoing}
    */
   outgoing(player) {
-    return { id: this.#id, ...this.#mail[player].letter(this.#broken) };
+    return { format: FORMAT, id: this.#id, ...this.#mail[player].letter(this.#broken) };
   }
 
   /**
@@ -225,10 +237,13 @@ export class SecretDeck {
   receive(player, data) {
     if (data?.id !== this.#id || !this.#others.includes(player)) return;
     const mail = this.#mail[player];
+    // 0.2 told it in the same way, so that we stop telling them.
     if (data.broken) mail.hearBroken(data.told === true);
     if (this.#broken !== null) return;
     try {
-      if (data.broken) throw new Error(TOLD);
+      if (data.format !== FORMAT) throw new Error(OTHER_VERSION);
+      // So that all know what to do about it.
+      if (data.broken) throw new Error(data.broken === OTHER_VERSION ? OTHER_VERSION : TOLD);
       for (const message of mail.open(data)) this.#take(player, message);
     } catch (error) {
       this.#break(error);
