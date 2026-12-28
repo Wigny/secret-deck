@@ -19,17 +19,16 @@ after a reload.
 
 Every player has a `SecretDeck` of the same `id`, and sends the others what it has for them.
 
-**[Try it, and change it, in your browser](https://stackblitz.com/github/wigny/secret-deck/tree/main/example?file=player.html)**:
-a whole game for two, where each gets a card, guesses whether it is higher or lower than the
-other's, and then both show them. All of it is in [`example/player.html`](example/player.html).
-The players are two pages side by side, which talk over a
+[`example/index.html`](example/index.html) is a whole game for two, where each gets a card,
+guesses whether it is higher or lower than the other's, and then both show them. Save it and
+open it in a browser: there is nothing to install. Both players are in one page, and talk over a
 [`BroadcastChannel`](https://developer.mozilla.org/docs/Web/API/BroadcastChannel), with no server.
 
 For your own game, run `npm install github:wigny/secret-deck`, and import `SecretDeck` from
 `'secret-deck'`.
 
 In a real game, send the same text over a WebSocket or WebRTC instead, in its step 2. There the
-network must tell who a message is from, while here the pages just say it. It may lose
+network must tell who a message is from, while here the players just say it. It may lose
 a message, or bring it late: call `send()` again now and then, and when someone reconnects.
 And save the deck, for a player to go on after a reload: see `fromJSON` below.
 
