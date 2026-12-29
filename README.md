@@ -19,9 +19,9 @@ after a reload.
 
 Every player has a `SecretDeck` of the same `id`, and sends the others what it has for them.
 
-[`example/index.html`](example/index.html) is a whole game of blackjack against the computer.
-Save it and open it in a browser: there is nothing to install. You and the dealer each have a
-deck, and the dealer's hidden card stays so until you stand: your deck cannot open it before.
+[`example/blackjack.js`](example/blackjack.js) is a whole game of blackjack against the computer.
+To play it, run `npx serve example` and open the address that it shows. You and the dealer each
+have a deck, and the dealer's hidden card stays so until you stand: your deck cannot open it before.
 
 For your own game, run `npm install github:wigny/secret-deck`, and import `SecretDeck` from
 `'secret-deck'`.

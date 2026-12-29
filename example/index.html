@@ -1,106 +1,24 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Blackjack, with secret-deck</title>
+<script type="module" src="blackjack.js"></script>
 
 <h1>Blackjack</h1>
-<p>Dealer: <b id="dealer"></b></p>
-<p>You: <b id="you"></b></p>
-<p id="status"></p>
-<button id="hit">Hit</button> <button id="stand">Stand</button>
+<p>Dealer: <b id="dealer-cards"></b> (<span id="dealer-total"></span>)</p>
+<p>You: <b id="your-cards"></b> (<span id="your-total"></span>)</p>
 
-<script type="module">
-  import { SecretDeck } from 'https://esm.sh/gh/wigny/secret-deck@9c5106e07032f348fd5fd13dc84fd425ce2a73a0';
+<!-- Only the one for the state of the game is shown. -->
+<p data-when="shuffling">Shuffling...</p>
+<p data-when="dealing" hidden>Dealing...</p>
+<p data-when="your-turn" hidden>Hit or stand?</p>
+<p data-when="checking" hidden>Checking that nobody cheated. Waiting for: <span id="awaited"></span></p>
+<p data-when="bust" hidden>You went over 21. The dealer wins.</p>
+<p data-when="win" hidden>You win!</p>
+<p data-when="lose" hidden>The dealer wins.</p>
+<p data-when="draw" hidden>Nobody wins.</p>
+<p data-when="broken" hidden>Nobody can go on: <span id="broken"></span></p>
 
-  const YOU = 0;
-  const DEALER = 1; // played by the computer
-
-  // 1. Each player has their own deck of the same 52 cards. They shuffle it together.
-  const id = crypto.randomUUID(); // the same for both, and never used again
-  const decks = [YOU, DEALER].map((me) => new SecretDeck(id, 52, 2, me, () => onChange(me)));
-
-  // 2. Whenever a deck changes: send what it has for the other player, play and show.
-  function onChange(me) {
-    const deck = decks[me];
-    for (const to of deck.waiting) send(me, to, JSON.stringify(deck.outgoing(to)));
-    play(deck, me);
-    if (me === YOU) show(deck);
-  }
-
-  // Both are in this page, so there is no network. To play between devices, change only this.
-  function send(from, to, text) {
-    setTimeout(() => decks[to].receive(from, JSON.parse(text)));
-  }
-
-  // 3. The rules, which each player follows with their own deck. Places 0 and 2 of the deck are
-  // your first cards, 1 and 3 the dealer's, and each hit takes the next one.
-  const HIDDEN = 3; // the dealer's card that you do not see until you stand
-
-  function hands(deck) {
-    const [yours, theirs] = [YOU, DEALER].map((player) => deck.saidBy(player).filter((move) => move === 'hit').length);
-    const drawn = Array.from({ length: yours + theirs }, (_, i) => 4 + i);
-    return { you: [0, 2, ...drawn.slice(0, yours)], dealer: [1, HIDDEN, ...drawn.slice(yours)], drawn };
-  }
-
-  function play(deck, me) {
-    if (deck.broken || !deck.ready) return;
-    const { you, drawn } = hands(deck);
-
-    // Revealing again changes nothing, so there is no need to remember what was revealed.
-    for (const place of [0, 1, 2, ...drawn]) deck.reveal(place, 'all');
-    if (me === YOU) deck.reveal(HIDDEN, DEALER); // only the dealer sees it
-
-    const yours = total(deck, you);
-    const youEnded = deck.saidBy(YOU).includes('stand') || yours > 21;
-    if (!youEnded || yours === null) return;
-
-    if (me === DEALER) deck.reveal(HIDDEN, 'all');
-
-    // Each reveal may have called onChange, and so this again: look at the deck as it is now.
-    const theirs = total(deck, hands(deck).dealer);
-    if (deck.saidBy(DEALER).includes('stand')) {
-      deck.finish(); // the game is over: show every card, to check that nobody cheated
-    } else if (me === DEALER && theirs !== null) {
-      deck.announce(yours > 21 || theirs >= 17 ? 'stand' : 'hit');
-    }
-  }
-
-  // 4. Your moves.
-  const buttons = document.querySelectorAll('button');
-  for (const button of buttons) button.onclick = () => decks[YOU].announce(button.id);
-
-  // 5. What you see.
-  function show(deck) {
-    const { you, dealer } = hands(deck);
-    const [yours, theirs] = [total(deck, you), total(deck, dealer)];
-    document.querySelector('#you').textContent = names(deck, you);
-    document.querySelector('#dealer').textContent = names(deck, dealer);
-
-    const yourTurn = deck.ready && !deck.broken && yours !== null && yours <= 21 && !deck.saidBy(YOU).includes('stand');
-    for (const button of buttons) button.disabled = !yourTurn;
-
-    let text;
-    if (deck.broken) text = `Nobody can go on: ${deck.broken}`;
-    else if (!deck.ready) text = 'Shuffling...';
-    else if (yourTurn) text = `You have ${yours}. Hit or stand?`;
-    else if (!deck.saidBy(DEALER).includes('stand')) text = 'Dealing...';
-    else if (!deck.verified) text = `Checking that nobody cheated. Waiting for: ${deck.awaited.join(', ') || 'nobody'}`;
-    else if (yours > 21) text = `You went over 21, with ${yours}. The dealer wins.`;
-    else if (theirs > 21 || yours > theirs) text = `${yours} against ${theirs}: you win!`;
-    else text = `${yours} against ${theirs}: ${yours === theirs ? 'nobody wins' : 'the dealer wins'}.`;
-    document.querySelector('#status').textContent = text;
-  }
-  show(decks[YOU]);
-
-  // 6. The library only knows cards from 0 to 51: what they are is up to the game.
-  function names(deck, places) {
-    const cards = places.map((place) => deck.cardAt(place)); // null for one that we cannot see
-    return cards.map((card) => (card === null ? '??' : 'A 2 3 4 5 6 7 8 9 10 J Q K'.split(' ')[card % 13] + '♠♥♦♣'[Math.floor(card / 13)])).join(' ');
-  }
-
-  function total(deck, places) {
-    const cards = places.map((place) => deck.cardAt(place));
-    if (cards.includes(null)) return null;
-    const sum = cards.reduce((all, card) => all + Math.min((card % 13) + 1, 10), 0);
-    return cards.some((card) => card % 13 === 0) && sum <= 11 ? sum + 10 : sum; // an ace is 1 or 11
-  }
-</script>
+<fieldset id="moves" disabled>
+  <button id="hit">Hit</button>
+  <button id="stand">Stand</button>
+</fieldset>
